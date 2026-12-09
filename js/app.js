@@ -433,7 +433,7 @@
           '[골라 읽기]를 켜면 해결 · 마지막 장면 앞에서 멈추고 물어봐요. 다른 카드를 고르면 이야기가 바뀌고, 끝에서 새 책으로 꽂을 수 있어요.',
           '손가락으로 책장을 끌어 넘기고, [극장]을 누르면 그림책만 크게 보여요.',
           '[꾸미기]에서 쪽마다 배경, 책 전체의 그림(이모지), 인물별 목소리를 바꿔요. 그림은 손가락으로 끌어 옮겨요.',
-          '[영상]을 누르면 책장을 넘기며 읽어 주는 MP4 영상을 이 기기 안에서 만들어 내려받아요.'
+          '[영상]을 누르면 책장을 넘기며 읽어 주는 MP4 영상을 이 기기 안에서 만들어 내려받아요. 말하는 인물 · 날씨 · 효과음 같은 연출도 함께 들어가요.'
         ]),
         sec('3', '국어 놀이', [
           '따라 읽기: 한 문장씩 듣고, 따라 읽을 시간을 줘요.',
@@ -1232,7 +1232,7 @@
     function draw(state, info) {
       box.textContent = '';
       box.appendChild(h('h2', { text: '🎬 영상으로 내려받기' }));
-      box.appendChild(h('p', { text: '책장을 넘기며 AI 목소리로 읽어 주는 영상(MP4)을 이 기기 안에서 만들어요. 서버로 보내지 않아요.' }));
+      box.appendChild(h('p', { text: '책장을 넘기며 AI 목소리로 읽어 주는 영상(MP4)을 이 기기 안에서 만들어요. 말하는 인물, 날씨, 효과음·배경음 같은 연출도 읽기 화면처럼 들어가요. 서버로 보내지 않아요.' }));
       if (!SL.videoSupported()) {
         box.appendChild(h('div', { class: 'note-box', text: '이 브라우저는 영상 만들기를 지원하지 않아요. 크롬이나 엣지에서 해 주세요.' }));
       } else if (SL.model.state !== 'ready') {
@@ -1249,7 +1249,8 @@
       } else if (state === 'done') {
         var v = h('video', { class: 'video-prev', controls: true, src: url, playsinline: true });
         box.appendChild(v);
-        box.appendChild(h('p', { class: 'small', text: '영상 길이 약 ' + Math.round(info.seconds) + '초 · ' + (info.audio === 'aac' ? 'H.264 + AAC' : 'H.264 + Opus') + ' · ' + (info.blob.size / 1048576).toFixed(1) + 'MB' }));
+        var fx = info.fx || { sfx: 0, ambient: [], talks: 0, weather: [] };
+        box.appendChild(h('p', { class: 'small', 'data-video-fx': '', 'data-sfx': fx.sfx, 'data-amb': fx.ambient.join(','), 'data-talks': fx.talks, 'data-talk-at': fx.talkAt == null ? '' : fx.talkAt.toFixed(2), 'data-weather': fx.weather.join(','), text: '영상 길이 약 ' + Math.round(info.seconds) + '초 · ' + (info.audio === 'aac' ? 'H.264 + AAC' : 'H.264 + Opus') + ' · ' + (info.blob.size / 1048576).toFixed(1) + 'MB' + (info.fx && (info.fx.sfx || info.fx.ambient.length) ? ' · 효과음·배경음 포함' : '') }));
         if (info.audio !== 'aac') box.appendChild(h('p', { class: 'small', text: '이 브라우저는 AAC 소리를 만들 수 없어 Opus 소리로 담았어요. 아이폰·아이패드에서는 소리가 안 나올 수 있어요.' }));
         box.appendChild(h('a', { class: 'btn primary big block', href: url, download: fileName(), 'data-act': 'video-download' }, ['⬇ 내려받기 (' + fileName() + ')']));
       } else if (state === 'error') {
@@ -1265,6 +1266,9 @@
       var last = 0;
       SL.makeVideo(book, {
         voiceOf: function (who) { return voiceOf(book, who); },
+        roles: rolesOf(book),
+        feel: feelRate,
+        sfx: data.sfx !== false,
         isCancelled: function () { return stopIt; },
         onProgress: function (phase, d, t) {
           var pct = phase === 'voice' ? Math.round(d / t * 60) : 60 + Math.round(d / t * 40);

@@ -558,11 +558,30 @@ async function makeBook(page, { world = 'adv', preset = 'baby', name = '콩', au
       const a = document.querySelector('[data-act=video-download]');
       const buf = new Uint8Array(await (await fetch(a.href)).arrayBuffer());
       const txt = new TextDecoder('latin1').decode(buf);
-      return { name: a.getAttribute('download'), size: buf.length, ftyp: txt.indexOf('ftyp') === 4, moov: txt.indexOf('moov') >= 0, avc: txt.indexOf('avc1') >= 0 || txt.indexOf('vp09') >= 0, audio: txt.indexOf('Opus') >= 0 || txt.indexOf('mp4a') >= 0, info: document.querySelector('.modal .small').textContent };
+      return { name: a.getAttribute('download'), size: buf.length, ftyp: txt.indexOf('ftyp') === 4, moov: txt.indexOf('moov') >= 0, avc: txt.indexOf('avc1') >= 0 || txt.indexOf('vp09') >= 0, audio: txt.indexOf('Opus') >= 0 || txt.indexOf('mp4a') >= 0, info: document.querySelector('.modal .small').textContent, fx: Object.assign({}, document.querySelector('[data-video-fx]').dataset) };
     });
     console.log(`    ${r.info}`);
     assert(r.name === '콩이의 우주 탐험.mp4', '파일 이름 ' + r.name);
     assert(r.size > 100000 && r.ftyp && r.moov && r.avc && r.audio, 'MP4 형식이 아님 ' + JSON.stringify(r));
+    console.log(`    연출: ${JSON.stringify(r.fx)}`);
+    assert(r.fx.amb.indexOf('space') >= 0, '우주 배경음이 영상에 없음 ' + r.fx.amb);
+    assert(+r.fx.talks > 0, '말하는 인물 연출이 영상에 없음');
+    assert(r.fx.weather.indexOf('twinkle') >= 0, '별 반짝임이 영상에 없음 ' + r.fx.weather);
+    assert(r.info.indexOf('효과음·배경음 포함') >= 0, '효과음 안내가 없음');
+    /* 영상 속 그림: 덮인 책 → 펼친 책, 말하는 인물이 움직이는지 (프레임을 꺼내 본다) */
+    const fr = await page.evaluate(async () => {
+      const v = document.querySelector('.video-prev');
+      await new Promise((ok) => { if (v.readyState >= 1) ok(); else v.onloadedmetadata = ok; });
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d');
+      async function at(t) { await new Promise((ok) => { v.onseeked = ok; v.currentTime = t; }); g.drawImage(v, 0, 0, 320, 180); return g.getImageData(0, 0, 320, 180).data; }
+      function diff(a, b) { let d = 0; for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return d / (a.length / 4); }
+      function blueRight(a) { let n = 0; for (let y = 20; y < 160; y++) for (let x = 170; x < 300; x++) { const i = (y * 320 + x) * 4; if (a[i + 2] > a[i] + 40) n++; } return n; }
+      const f0 = await at(0.1), f1 = await at(1.6), f2 = await at(1.8), f3 = await at(v.duration - 0.2);
+      return { closedBlue: blueRight(f0), openBlue: blueRight(f1), move: diff(f1, f2), end: diff(f3, f0), dur: v.duration };
+    });
+    console.log(`    프레임: ${JSON.stringify(fr)}`);
+    assert(fr.closedBlue > 3000 && fr.openBlue < fr.closedBlue / 3, '처음에 덮인 책 표지가 펼쳐지지 않음');
+    assert(fr.move > 0.05, '장면이 움직이지 않음');
     await page.click('[data-act=video-close]');
     track(page); await ctx.close();
   });

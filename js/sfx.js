@@ -7,7 +7,7 @@
 (function (SL) {
   'use strict';
   var on = true;
-  var master = null, ambGain = null, amb = null, noiseBuf = null;
+  var master = null, amb = null;
 
   /* 흉내 내는 말 → 소리 종류 */
   var KIND = {};
@@ -38,12 +38,14 @@
     if (!master) { master = a.createGain(); master.gain.value = 0.5; master.connect(a.destination); }
     return master;
   }
+  /* 잡음 버퍼: 소리 판(AudioContext)마다 하나 (영상용 OfflineAudioContext 에서도 쓴다) */
   function noise(a) {
-    if (noiseBuf) return noiseBuf;
-    noiseBuf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
-    var d = noiseBuf.getChannelData(0), r = SL.rng(7);
+    if (a._slNoise) return a._slNoise;
+    var b = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+    var d = b.getChannelData(0), r = SL.rng(7);
     for (var i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
-    return noiseBuf;
+    a._slNoise = b;
+    return b;
   }
   /* 소리 한 토막: 발진기 */
   function tone(a, dest, t, type, f0, f1, dur, vol) {
@@ -115,28 +117,37 @@
     try { x.g.gain.setTargetAtTime(0.0001, a.currentTime, 0.4); } catch (e) { }
     setTimeout(function () { x.stop(); }, 1500);
   }
-  function startAmbient(name) {
-    var a = ctx(), d = out();
-    if (!a || !d) return;
-    var g = a.createGain(); g.gain.value = 0.0001; g.connect(d);
-    var nodes = [], timers = [];
+  /* 배경음 소리 그래프. t1 이 있으면(영상) t0~t1 사이에만 미리 짜 두고, 없으면(읽기 화면) 타이머로 이어 간다 */
+  function ambientGraph(a, d, name, t0, t1) {
+    var g = a.createGain(); g.gain.setValueAtTime(0.0001, t0); g.connect(d);
+    var nodes = [], timers = [], r = SL.rng(name.length * 31 + Math.round(t0 * 10));
+    function begin(n) { n.start(t0); if (t1) n.stop(t1 + 2); nodes.push(n); }
     function src(ftype, f, q, vol, lfo) {
       var s = a.createBufferSource(), fl = a.createBiquadFilter(), sg = a.createGain();
       s.buffer = noise(a); s.loop = true; fl.type = ftype; fl.frequency.value = f; fl.Q.value = q; sg.gain.value = vol;
-      s.connect(fl); fl.connect(sg); sg.connect(g); s.start();
-      if (lfo) { var o = a.createOscillator(), og = a.createGain(); o.frequency.value = lfo[0]; og.gain.value = lfo[1]; o.connect(og); og.connect(sg.gain); o.start(); nodes.push(o); }
-      nodes.push(s);
+      s.connect(fl); fl.connect(sg); sg.connect(g); begin(s);
+      if (lfo) { var o = a.createOscillator(), og = a.createGain(); o.frequency.value = lfo[0]; og.gain.value = lfo[1]; o.connect(og); og.connect(sg.gain); begin(o); }
     }
-    function every(ms, fn) { (function loop() { timers.push(setTimeout(function () { try { fn(a.currentTime); } catch (e) { } loop(); }, ms * (0.6 + Math.random() * 0.8))); })(); }
+    function every(ms, fn) {
+      if (t1) { for (var t = t0 + ms / 1000 * r(); t < t1; t += ms / 1000 * (0.6 + r() * 0.8)) fn(t); return; }
+      (function loop() { timers.push(setTimeout(function () { try { fn(a.currentTime); } catch (e) { } loop(); }, ms * (0.6 + Math.random() * 0.8))); })();
+    }
     if (name === 'waves') src('lowpass', 600, 0.7, 0.5, [0.12, 0.45]);
     else if (name === 'wind') src('bandpass', 500, 0.8, 0.4, [0.2, 0.3]);
     else if (name === 'rumble') src('lowpass', 120, 1, 0.8, [0.3, 0.4]);
     else if (name === 'space') {
-      [110, 164.8, 220].forEach(function (f) { var o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.value = f; og.gain.value = 0.08; o.connect(og); og.connect(g); o.start(); nodes.push(o); });
+      [110, 164.8, 220].forEach(function (f) { var o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.value = f; og.gain.value = 0.08; o.connect(og); og.connect(g); begin(o); });
     } else if (name === 'crickets') every(900, function (t) { for (var i = 0; i < 4; i++) tone(a, g, t + i * 0.045, 'sine', 4200, 4200, 0.03, 0.25); });
-    else if (name === 'birds') every(2600, function (t) { var f = 2200 + Math.random() * 1500; tone(a, g, t, 'sine', f, f * 1.4, 0.09, 0.3); tone(a, g, t + 0.14, 'sine', f * 1.1, f * 1.5, 0.08, 0.25); });
-    g.gain.setTargetAtTime(name === 'space' ? 0.25 : 0.12, a.currentTime, 0.8);
-    amb = { name: name, g: g, stop: function () { timers.forEach(clearTimeout); nodes.forEach(function (n) { try { n.stop(); } catch (e) { } }); try { g.disconnect(); } catch (e) { } } };
+    else if (name === 'birds') every(2600, function (t) { var f = 2200 + (t1 ? r() : Math.random()) * 1500; tone(a, g, t, 'sine', f, f * 1.4, 0.09, 0.3); tone(a, g, t + 0.14, 'sine', f * 1.1, f * 1.5, 0.08, 0.25); });
+    var vol = name === 'space' ? 0.25 : 0.12;
+    g.gain.setTargetAtTime(vol, t0, 0.8);
+    if (t1) g.gain.setTargetAtTime(0.0001, t1, 0.4);
+    return { name: name, g: g, stop: function () { timers.forEach(clearTimeout); nodes.forEach(function (n) { try { n.stop(); } catch (e) { } }); try { g.disconnect(); } catch (e) { } } };
+  }
+  function startAmbient(name) {
+    var a = ctx(), d = out();
+    if (!a || !d) return;
+    amb = ambientGraph(a, d, name, a.currentTime, null);
   }
   function ambient(bg, tm) {
     var name = on ? ambientOf(bg, tm) : null;
@@ -146,7 +157,18 @@
     return name;
   }
 
+  /* 영상(MP4)용: 미리 정한 시각에 효과음·배경음을 OfflineAudioContext 에 짜 넣는다 (설정을 따르는 것은 부르는 쪽) */
+  function renderAt(a, dest, kindOrWord, t) {
+    var kind = MAKE[kindOrWord] ? kindOrWord : KIND[kindOrWord];
+    if (!kind) return null;
+    try { MAKE[kind](a, dest, t); } catch (e) { }
+    return kind;
+  }
+  function renderAmbient(a, dest, name, t0, t1) { if (name && t1 > t0) ambientGraph(a, dest, name, t0, t1); }
+
   SL.sfx = {
+    renderAt: renderAt,
+    renderAmbient: renderAmbient,
     kindOf: function (word) { return KIND[word] || null; },
     play: play,
     ambient: ambient,
