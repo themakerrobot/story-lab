@@ -601,7 +601,7 @@ async function makeBook(page, { world = 'adv', preset = 'baby', name = '콩', au
       const saved = old.map((p) => Object.assign({}, p, { spk: (p.spk || []).map(() => 'narr') }));
       const built = SL.buildBook(Object.assign({}, bk, { pages: saved })).filter((p) => p.t && p.t.indexOf('영차, 영차') >= 0)[0];
       return { books, narr: Object.keys(narr), yeongcha: who['"영차, 영차!"'], kimchi: who['"김치!"'], shark: who['"사실 나는 외로웠어"'], oldSpk: built && built.spk,
-        kinds: ['버둥버둥', '영차', '영차영차', '헉헉', '멍멍', '개굴개굴'].map((w) => SL.sfx.kindOf(w)), quiet: ['알록달록', '방긋'].map((w) => SL.sfx.kindOf(w)) };
+        kinds: ['버둥버둥', '영차', '영차영차', '헉헉', '멍멍', '개굴개굴'].map((w) => SL.sfx.kindOf(w)), quiet: ['알록달록', '방긋', '미끌미끌'].map((w) => SL.sfx.kindOf(w)) };
     });
     console.log(`    책 ${r.books}권 · 영차=${r.yeongcha} · 김치=${r.kimchi} · 상어=${r.shark} · 예전 책=${JSON.stringify(r.oldSpk)}`);
     assert(r.narr.length === 0, '해설 목소리로 읽는 대사 ' + r.narr.join(', '));
