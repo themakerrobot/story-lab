@@ -163,6 +163,41 @@
     return s;
   }
 
+  /* ---------- 날씨·빛 효과 (읽기 화면에서만) ----------
+     쪽 글에 비·눈·바람이 나오면 그 날씨를, 아니면 장소·시간에 어울리는 것을 가볍게 깐다.
+     알갱이는 CSS 로 움직이고, 자리는 쪽마다 같은 씨앗으로 정해 다시 열어도 같다 */
+  function weatherOf(sc, text) {
+    var t = String(text || '');
+    if (/비가|빗방울|소나기|주룩주룩|장대비/.test(t)) return 'rain';
+    if (/눈이 (펑펑|내|와|쌓)|눈송이|함박눈|눈사람|꽁꽁/.test(t)) return 'snow';
+    if (/바람이|휘잉|휘이잉|쌩쌩|우수수|태풍|회오리/.test(t)) return 'wind';
+    var bg = sc.bg, tm = sc.tm;
+    if (/^(sea)$/.test(bg)) return 'bubbles';
+    if (/^(space|moon|mars|starland)$/.test(bg)) return 'twinkle';
+    if (/^(ice|mountain)$/.test(bg)) return 'snow';
+    if (tm === 'night' || bg === 'night') return 'fireflies';
+    if (/^(meadow|forest|field|rainbow|jungle|candy)$/.test(bg)) return 'petals';
+    if (bg === 'volcano') return 'embers';
+    return null;
+  }
+  SL.weatherOf = weatherOf;
+  var FX_N = { rain: 28, snow: 22, wind: 8, bubbles: 12, twinkle: 18, fireflies: 12, petals: 9, embers: 12 };
+  function fxLayer(kind, seed) {
+    var r = SL.rng(seed || 1), box = document.createElement('div');
+    box.className = 'fx fx-' + kind;
+    box.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < FX_N[kind]; i++) {
+      var d = document.createElement('i');
+      d.style.left = (r() * 100).toFixed(1) + '%';
+      d.style.top = (r() * 100).toFixed(1) + '%';
+      d.style.animationDelay = (-r() * 8).toFixed(2) + 's';
+      d.style.animationDuration = ((kind === 'rain' ? 0.7 : kind === 'wind' ? 1.6 : 5) * (0.7 + r() * 0.6)).toFixed(2) + 's';
+      d.style.setProperty('--s', (0.6 + r() * 0.8).toFixed(2));
+      box.appendChild(d);
+    }
+    return box;
+  }
+
   /* 장면 DOM 만들기. sc = { bg, tm, cast:[주인공, 친구…], vil, obj:[…], mood, guest }
      opts.cover: 표지(주인공을 크게) */
   function renderScene(sc, opts) {
@@ -208,6 +243,10 @@
         var left = arr.length === 1 ? 50 : (i === 0 ? 40 : 60);
         root.appendChild(put(span('ob', e, 'left:' + left + '%;animation-delay:' + (i * 0.6) + 's'), 'o' + i));
       });
+    }
+    if (opts.fx) {
+      var wk = weatherOf(sc, opts.text);
+      if (wk) { root.appendChild(fxLayer(wk, opts.seed)); root.dataset.fx = wk; }
     }
     if (sc.mood === 'happy') {
       var sp = document.createElement('div');

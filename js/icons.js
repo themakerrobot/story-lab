@@ -27,7 +27,8 @@
     compress: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
     paint: '<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.9 0-1.2-1-1.6-1-2.6 0-.9.8-1.5 1.8-1.5H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle class="f" cx="7.5" cy="11" r="1.2"/><circle class="f" cx="10.5" cy="7.3" r="1.2"/><circle class="f" cx="15" cy="7.6" r="1.2"/>',
-    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3z"/>'
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3z"/>',
+    theater: '<path d="M3 5h18v12H3z"/><path d="M3 5c3 3 3 9 0 12M21 5c-3 3-3 9 0 12M8 21h8M12 17v4"/>'
   };
   SL.hicon = function (name) {
     var wrap = document.createElement('span');

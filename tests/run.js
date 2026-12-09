@@ -578,6 +578,145 @@ async function makeBook(page, { world = 'adv', preset = 'baby', name = '콩', au
     track(page); await ctx.close();
   });
 
+  /* 실감 읽기용 책: 대사(주인공·친구)와 효과음 낱말과 갈림길이 있는 책을 씨앗으로 찾는다 */
+  async function richBook(page) {
+    return page.evaluate(() => {
+      const S = SL.story;
+      for (let seed = 1; seed < 400; seed++) {
+        const r = SL.rng(seed), b = S.newBook('adv', SL.data.PRESETS[2].cfg || SL.data.PRESETS[2]);
+        b.seed = seed; b.name = '콩이'; b.author = '하늘'; S.randomFill(b, r); b.pages = S.compose(b); b.title = '실감 시험 ' + seed; b.at = Date.now();
+        const talk = b.pages.findIndex((p) => (p.spk || []).some((w) => w !== 'narr'));
+        const mime = b.pages.findIndex((p) => SL.markWords(p.t).some((x) => x.c === 'w-mime' && SL.sfx.kindOf(x.t)));
+        if (talk >= 0 && mime >= 0 && S.branchPoints(b).length >= 2) {
+          const d = SL.ui.data(); d.books.unshift(b); SL.store.save(d);
+          return { id: b.id, talk: talk + 1, mime: mime + 1, seed };
+        }
+      }
+      return null;
+    });
+  }
+  async function openRich(page) {
+    const info = await richBook(page);
+    assert(info, '시험용 책을 찾지 못함');
+    await page.evaluate((id) => { SL.ui.reload(); const b = SL.ui.data().books.find((x) => x.id === id); SL.ui.read(b, 0, false); }, info.id);
+    await page.waitForSelector('[data-screen=read]');
+    return info;
+  }
+  const watchFx = (ctx) => ctx.addInitScript(() => {
+    window.__sfx = []; window.__parts = []; window.__rates = [];
+    addEventListener('sl-sfx', (e) => window.__sfx.push(e.detail.kind + ':' + e.detail.word));
+    addEventListener('sl-part', (e) => window.__parts.push(e.detail));
+    addEventListener('sl-say', (e) => window.__rates.push(e.detail.rate));
+  });
+
+  await test('실감 읽기: 말하는 인물이 움직이고 말풍선, 흉내 내는 말 효과음, 배경음, 날씨, 마음에 따른 말 빠르기', async () => {
+    const { ctx, page } = await newPage({ viewport: { width: 1280, height: 800 } });
+    await watchFx(ctx);
+    await page.goto(BASE);
+    const info = await openRich(page);
+    /* 대사가 있는 쪽부터 읽어 준다 */
+    for (let n = 0; n < info.talk; n++) await page.keyboard.press('ArrowRight');
+    await page.click('[data-act=play]');
+    await page.waitForFunction(() => window.__parts.some((p) => p.who !== 'narr' && p.talk && p.bubble), null, { timeout: 15000 });
+    assert(await page.evaluate(() => window.__parts.some((p) => p.who === 'narr' && p.narr)), '해설 때 장면이 천천히 움직이지 않음');
+    await page.click('[data-act=play]');
+    assert(!(await page.$('.scene .bubble')), '멈춘 뒤에도 말풍선이 남음');
+    /* 효과음 낱말이 있는 쪽 */
+    for (let n = 0; n < 60 && (await page.textContent('[data-pno]')) !== '표지'; n++) await page.keyboard.press('ArrowLeft');
+    for (let n = 0; n < info.mime; n++) await page.keyboard.press('ArrowRight');
+    await page.click('[data-act=play]');
+    await page.waitForFunction(() => window.__sfx.some((x) => /^[a-z]+:[가-힣]+$/.test(x)), null, { timeout: 15000 });
+    await page.click('[data-act=play]');
+    assert(await page.evaluate(() => SL.sfx.ambient('sea', 'day') === 'waves' && window.__sfx.indexOf('amb:waves:') >= 0 && SL.sfx.ambientOf('forest', 'night') === 'crickets'), '배경음: ' + JSON.stringify(await page.evaluate(() => window.__sfx)));
+    await page.evaluate(() => SL.sfx.stopAmbient());
+    await page.click('[data-act=play]');
+    await page.click('[data-act=play]');
+    /* 마음에 따라 빠르기가 바뀐 문장이 있다 (느낌표·슬픔 등) */
+    assert(await page.evaluate(() => window.__rates.some((r) => r !== 1)), '말 빠르기가 한 번도 바뀌지 않음: ' + JSON.stringify(await page.evaluate(() => window.__rates.slice(0, 12))));
+    /* 날씨·빛 알갱이: 글 쪽 가운데 하나 이상 */
+    let fx = 0;
+    for (let n = 0; n < 60 && (await page.textContent('[data-pno]')) !== '표지'; n++) await page.keyboard.press('ArrowLeft');
+    for (let n = 0; n < 40; n++) { if (await page.$('.scene [data-fx], .scene .fx')) fx++; await page.keyboard.press('ArrowRight'); if ((await page.textContent('[data-pno]')) === '끝') break; }
+    assert(fx > 0, '날씨·빛 효과가 한 쪽도 없음');
+    /* 설정에서 효과음 끄기 */
+    await page.evaluate(() => { window.__sfx = []; SL.sfx.setOn(false); SL.sfx.play('쿵쿵'); });
+    assert((await page.evaluate(() => window.__sfx.length)) === 0, '효과음을 꺼도 소리가 남');
+    await page.evaluate(() => SL.sfx.setOn(true));
+    track(page); await ctx.close();
+  });
+
+  await test('골라 읽기: 갈림길에서 다른 카드를 고르면 뒤 이야기가 바뀌고, 끝에서 새 책으로 꽂을 수 있음', async () => {
+    const { ctx, page } = await newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(BASE);
+    const info = await openRich(page);
+    const before = await page.evaluate((id) => SL.ui.data().books.length, info.id);
+    await page.click('[data-act=branch]');
+    assert((await page.getAttribute('[data-act=branch]', 'aria-pressed')) === 'true', '골라 읽기가 켜지지 않음');
+    let changed = false, asked = 0;
+    for (let n = 0; n < 60; n++) {
+      if (await page.$('.choice')) {
+        asked++;
+        const mine = await page.getAttribute('.choice', 'data-mine');
+        const other = await page.$(`.choice .copt:not([data-opt="${mine}"])`);
+        const at = Number(await page.getAttribute('.pg', 'data-page'));
+        await (other || await page.$('.choice .copt')).click();
+        if (other && !changed) {
+          const r = await page.evaluate(([id]) => {
+            const b = SL.ui.data().books.find((x) => x.id === id);
+            const shown = document.querySelector('.txt').textContent.replace(/\s+/g, '');
+            const idx = Number(document.querySelector('.pg').dataset.page);
+            return { shown, orig: (b.pages[idx - 1] || {}).t || '' };
+          }, [info.id]);
+          changed = r.shown.indexOf(r.orig.replace(/\s+/g, '').slice(1, 12)) < 0;
+        }
+        continue;
+      }
+      if ((await page.textContent('[data-pno]')) === '끝') break;
+      await page.keyboard.press('ArrowRight');
+    }
+    assert(asked >= 2, '갈림길 질문 수 ' + asked);
+    assert(changed, '다른 카드를 골랐는데 이야기가 그대로');
+    assert(await page.$('[data-stamp]'), '끝 쪽에 지은이 도장이 없음');
+    await page.click('[data-act=save-variant]');
+    assert((await page.evaluate(() => SL.ui.data().books.length)) === before + 1, '새 책으로 꽂히지 않음');
+    const nb = await page.evaluate(() => { const b = SL.ui.data().books[0]; return { title: b.title, n: b.pages.length, ok: SL.story.compose(b).length === b.pages.length }; });
+    assert(/ 2$/.test(nb.title) && nb.ok, '새 책 ' + JSON.stringify(nb));
+    track(page); await ctx.close();
+  });
+
+  await test('손가락으로 끌어 넘기기 · 장면 누르면 이름 · 극장 모드 · 표지 펼침', async () => {
+    const { ctx, page } = await newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(BASE);
+    await openRich(page);
+    assert(await page.$('.pg.opening'), '표지가 펼쳐지는 연출이 없음');
+    const box = await page.$eval('.stage', (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const y = box.y + box.h * 0.5;
+    /* 조금만 끌면 제자리 */
+    await page.mouse.move(box.x + box.w * 0.8, y); await page.mouse.down(); await page.mouse.move(box.x + box.w * 0.7, y, { steps: 5 });
+    assert(await page.$('.pg.dragging'), '끄는 동안 종이가 들리지 않음');
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    assert((await page.textContent('[data-pno]')) === '표지', '조금 끌었는데 넘어감');
+    /* 많이 끌면 넘어감 */
+    await page.mouse.move(box.x + box.w * 0.9, y); await page.mouse.down(); await page.mouse.move(box.x + box.w * 0.2, y, { steps: 8 }); await page.mouse.up();
+    assert((await page.textContent('[data-pno]')).indexOf('1 /') === 0, '끌어서 넘어가지 않음: ' + (await page.textContent('[data-pno]')));
+    /* 거꾸로 끌면 앞 쪽 */
+    await page.mouse.move(box.x + box.w * 0.1, y); await page.mouse.down(); await page.mouse.move(box.x + box.w * 0.8, y, { steps: 8 }); await page.mouse.up();
+    assert((await page.textContent('[data-pno]')) === '표지', '앞 쪽으로 끌어 넘기지 못함');
+    await page.keyboard.press('ArrowRight');
+    /* 주인공을 누르면 흔들리고 이름을 읽어 준다 */
+    await page.click('.scene .ch[data-k="c0"]', { force: true });
+    await page.waitForSelector('.scene .tag');
+    assert((await page.textContent('.scene .tag')) === '콩이', '이름 표: ' + (await page.textContent('.scene .tag')));
+    await page.waitForFunction(() => window.__spoken.indexOf('콩이') >= 0);
+    /* 극장 모드 */
+    await page.click('[data-act=theater]');
+    assert(await page.$('.scr-read.theater'), '극장 모드가 켜지지 않음');
+    await page.keyboard.press('Escape');
+    assert(!(await page.$('.scr-read.theater')) && await page.$('[data-screen=read]'), 'Esc 로 극장 모드만 꺼져야 함');
+    track(page); await ctx.close();
+  });
+
   /* 4. 반응형 */
   const SIZES = [[320, 568], [360, 640], [390, 844], [412, 360], [640, 320], [768, 1024], [1024, 768], [1180, 820], [1366, 768], [1920, 1080]];
   await test('반응형: ' + SIZES.map((s) => s.join('×')).join(', ') + ' 모든 화면', async () => {

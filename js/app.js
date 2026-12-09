@@ -428,7 +428,10 @@
         ]),
         sec('2', '읽기 · 꾸미기', [
           '책장에서 책을 누르면 펼친 책으로 읽어요. 화살표나 옆으로 밀어서 넘겨요.',
-          '[읽어 주기]를 누르면 AI 목소리가 읽고, 읽는 문장을 노랗게 짚어요.',
+          '[읽어 주기]를 누르면 AI 목소리가 읽고, 읽는 문장을 노랗게 짚어요. 대사를 말하는 인물은 통통 뛰며 말풍선이 떠요.',
+          '쿵쿵 · 첨벙 같은 흉내 내는 말에는 효과음이, 장소마다 작은 배경음이 나요. 장면을 누르면 인물·물건 이름을 읽어 줘요.',
+          '[골라 읽기]를 켜면 해결 · 마지막 장면 앞에서 멈추고 물어봐요. 다른 카드를 고르면 이야기가 바뀌고, 끝에서 새 책으로 꽂을 수 있어요.',
+          '손가락으로 책장을 끌어 넘기고, [극장]을 누르면 그림책만 크게 보여요.',
           '[꾸미기]에서 쪽마다 배경, 책 전체의 그림(이모지), 인물별 목소리를 바꿔요. 그림은 손가락으로 끌어 옮겨요.',
           '[영상]을 누르면 책장을 넘기며 읽어 주는 MP4 영상을 이 기기 안에서 만들어 내려받아요.'
         ]),
@@ -618,37 +621,125 @@
   function quotesIn(t) { return Math.floor((String(t).match(/"/g) || []).length / 2); }
 
   /* ---------- 읽기 ---------- */
-  /* opts.echo: 따라 읽기 — 한 문장을 읽어 준 뒤, 아이가 따라 읽을 시간(같은 길이)을 두고 넘어간다. 채점은 하지 않는다 */
+  /* 마음에 따라 말 빠르기: 느낌표는 조금 빠르게, 슬프거나 무서운 말·속삭임은 조금 느리게 (목소리 높낮이는 바꾸지 않는다) */
+  function feelRate(text, mood) {
+    var t = String(text);
+    if (/슬퍼|슬픈|울었|울먹|엉엉|훌쩍|글썽|속상|외로|미안/.test(t)) return 0.9;
+    if (/살금살금|쉿|조용|소곤|속삭/.test(t)) return 0.92;
+    if (/무서|덜덜|후들|겁이|으스스/.test(t)) return 0.95;
+    if (/!/.test(t)) return 1.08;
+    if (mood === 'tense') return 1.05;
+    if (mood === 'happy') return 1.04;
+    return 1;
+  }
+  /* 이모지 → 이름 (장면을 누르면 읽어 준다) */
+  var EMOJI_NAME = null;
+  function emojiName(e) {
+    if (!EMOJI_NAME) {
+      EMOJI_NAME = {};
+      var D = SL.data, add = function (o) { if (o && o.e && o.n && !EMOJI_NAME[o.e]) EMOJI_NAME[o.e] = o.n; };
+      (D.HEROES || []).forEach(add); (D.ITEMS || []).forEach(add);
+      Object.keys(D.FRIENDS || {}).forEach(function (k) { add(D.FRIENDS[k]); });
+      Object.keys(D.VILLAINS || {}).forEach(function (k) { add(D.VILLAINS[k]); });
+      Object.keys(D.PLACES || {}).forEach(function (k) { add(D.PLACES[k]); });
+      (D.SOLVES || []).forEach(add);
+    }
+    return EMOJI_NAME[e] || '';
+  }
+  /* 화면 꺼짐 막기 (읽어 주는 동안). 지원하지 않는 브라우저는 그냥 넘어간다 */
+  var wakeLock = null;
+  function keepAwake(on) {
+    try {
+      if (on && !wakeLock && navigator.wakeLock && navigator.wakeLock.request) {
+        navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; l.addEventListener('release', function () { if (wakeLock === l) wakeLock = null; }); }).catch(function () { });
+      } else if (!on && wakeLock) { var l = wakeLock; wakeLock = null; l.release().catch(function () { }); }
+    } catch (e) { }
+  }
+
+  /* opts.echo: 따라 읽기 — 한 문장을 읽어 준 뒤, 아이가 따라 읽을 시간(같은 길이)을 두고 넘어간다. 채점은 하지 않는다
+     opts.branch: 골라 읽기 — 해결·마지막 장면 쪽 앞에서 멈추고 아이가 카드를 고르면 그 뒤 이야기가 바뀐다 */
   function read(book, startAt, auto, opts) {
     opts = opts || {};
-    var echo = !!opts.echo;
+    var echo = !!opts.echo, branchMode = !!opts.branch;
     var pages;
     try { pages = SL.buildBook(book); }
     catch (e) { console.warn('책을 열지 못했어요', e); toast('이 책을 열지 못했어요.'); shelf(); return; }
-    var textCount = pages.filter(function (p) { return p.kind === 'text'; }).length;
+    /* 골라 읽기에 쓰는 지금 이야기 (고를 때마다 picks 와 쪽이 바뀐다. 원래 책은 바꾸지 않는다) */
+    var cur$ = { picks: book.picks || {}, pages: book.pages, deco: book.deco };
+    var bpoints = [], chosen = {}, varied = false;
+    try { bpoints = S.branchPoints(book); } catch (e) { bpoints = []; }
+    function liveBook() { return { ep: book.ep, cfg: book.cfg, seed: book.seed, name: book.name, title: book.title, author: book.author, swap: book.swap, voices: book.voices, picks: cur$.picks, pages: cur$.pages, deco: cur$.deco }; }
+    var roles = rolesOf(book);
+    function textCount() { return pages.filter(function (p) { return p.kind === 'text'; }).length; }
     var idx = Math.max(0, Math.min(pages.length - 1, startAt || 0));
-    var playing = false, sentEls = [], cur = -1, runId = 0, pauseTimer = null;
+    var playing = false, sentEls = [], cur = -1, runId = 0, pauseTimer = null, fxTimers = [], opened = false;
     var stage = h('div', { class: 'stage' });
     var pno = h('div', { class: 'pno', 'data-pno': '' });
     var playBtn = btn('🔊 읽어 주기', 'primary', function () { if (playing) stopPlay(); else startPlay(); }, { 'data-act': 'play', 'data-ic': '🔊' });
     var badge = voiceBadge(function () { stopPlay(); settings(); });
     var echoBtn = btn('🔁 따라 읽기', echo ? 'on' : '', function () { echo = !echo; echoBtn.classList.toggle('on', echo); echoBtn.setAttribute('aria-pressed', echo ? 'true' : 'false'); if (playing) { stopPlay(); startPlay(); } }, { 'data-act': 'echo', 'data-ic': '🔁', 'aria-pressed': echo ? 'true' : 'false' });
+    var branchBtn = btn('🔀 골라 읽기', branchMode ? 'on' : '', function () {
+      branchMode = !branchMode; branchBtn.classList.toggle('on', branchMode); branchBtn.setAttribute('aria-pressed', branchMode ? 'true' : 'false');
+      toast(branchMode ? '이야기 갈림길에서 멈추고 물어볼게요.' : '정해진 이야기대로 읽어요.');
+    }, { 'data-act': 'branch', 'data-ic': '🔀', 'aria-pressed': branchMode ? 'true' : 'false' });
+    if (!bpoints.length) branchBtn.style.display = 'none';
     var echoTip = h('div', { class: 'echo-tip', 'aria-live': 'polite' });
     var prevB = btn('◀', 'icon white', function () { go(idx - 1); }, { 'aria-label': '앞 쪽', 'data-act': 'prev' });
     var nextB = btn('▶', 'icon white', function () { go(idx + 1); }, { 'aria-label': '다음 쪽', 'data-act': 'next' });
 
-    function label(i) { var p = pages[i]; return p.kind === 'cover' ? '표지' : p.kind === 'end' ? '끝' : i + ' / ' + textCount; }
+    function label(i) { var p = pages[i]; return p.kind === 'cover' ? '표지' : p.kind === 'end' ? '끝' : i + ' / ' + textCount(); }
     function sentencesOf(p) {
       /* 표지: 제목, 그리고 "하늘이 지은 이야기예요." (지은이가 없으면 제목만) */
       if (p.kind === 'cover') return book.author ? [book.title, SL.J(book.author, '이/가') + ' 지은 이야기예요.'] : [book.title];
       if (p.kind === 'end') return [];
       return SL.splitSentences(p.t);
     }
+    function sceneEl() { return stage.querySelector('.scene'); }
+
+    /* ---- 장면을 누르면: 흔들리고 이름을 읽어 준다 ---- */
+    function tapReact(el) {
+      var e = el.textContent, k = el.dataset.k || '', name = '';
+      if (k === 'c0' || el.classList.contains('hero')) name = roles[1] ? roles[1].n : '';
+      roles.forEach(function (r) { if (!name && r.key !== 'narr' && r.e === e) name = r.n; });
+      if (!name) name = emojiName(e);
+      el.classList.remove('wiggle'); void el.offsetWidth; el.classList.add('wiggle');
+      SL.sfx.play('pop');
+      var sc = sceneEl();
+      if (name && sc) {
+        var old = sc.querySelector('.tag'); if (old) old.remove();
+        var tag = h('span', { class: 'tag', text: name, 'data-tag': '' });
+        placeNear(tag, el, sc);
+        sc.appendChild(tag);
+        fitInside(tag, sc);
+        setTimeout(function () { tag.remove(); }, 1800);
+        if (!playing) { halt(); SL.say(name, voiceOf(book, 'narr')); }
+      }
+    }
+    function placeNear(node, el, sc) {
+      var a = el.getBoundingClientRect(), b = sc.getBoundingClientRect();
+      if (!b.width) return;
+      node.style.left = Math.max(8, Math.min(92, ((a.left + a.width / 2 - b.left) / b.width) * 100)) + '%';
+      node.style.bottom = Math.max(4, Math.min(88, ((b.bottom - a.top) / b.height) * 100 + 2)) + '%';
+    }
+
+    /* 말풍선이 장면 밖으로 나가면 안쪽으로 당긴다 (꼬리는 인물 쪽에 그대로) */
+    function fitInside(node, sc) {
+      var a = node.getBoundingClientRect(), b = sc.getBoundingClientRect(), dx = 0;
+      if (!b.width) return;
+      if (a.left < b.left + 4) dx = b.left + 4 - a.left;
+      else if (a.right > b.right - 4) dx = b.right - 4 - a.right;
+      if (dx) { node.style.left = 'calc(' + node.style.left + ' + ' + Math.round(dx) + 'px)'; node.style.setProperty('--tail', Math.round(-dx) + 'px'); }
+    }
     function render(dir) {
       var p = pages[idx];
       stage.textContent = '';
       var pg = h('div', { class: 'pg' + (dir ? (dir > 0 ? ' turn-next' : ' turn-prev') : ''), 'data-page': String(idx), 'data-kind': p.kind });
-      pg.appendChild(SL.renderScene(p.sc, { cover: p.kind === 'cover' }));
+      if (!dir && p.kind === 'cover' && !opened) pg.classList.add('opening');
+      opened = true;
+      var sc = SL.renderScene(p.sc, { cover: p.kind === 'cover', fx: p.kind === 'text', text: p.t, seed: idx + 1 });
+      sc.classList.add('live');
+      sc.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('.ch, .ob'); if (t) { e.stopPropagation(); tapReact(t); } });
+      pg.appendChild(sc);
       var txt = h('div', { class: 'txt' });
       sentEls = [];
       if (p.kind === 'cover') {
@@ -658,9 +749,12 @@
         sentEls.forEach(function (x) { txt.appendChild(x); });
       } else if (p.kind === 'end') {
         txt.appendChild(h('div', { class: 'the-end', text: '끝' }));
+        if (book.author) txt.appendChild(h('div', { class: 'stamp', 'aria-label': book.author + ' 지음', 'data-stamp': '' }, [h('b', { text: Array.from(book.author).slice(0, 4).join('') }), h('small', { text: '지음' })]));
         txt.appendChild(h('div', { class: 'end-sub', text: '"' + book.title + '"을(를) 끝까지 읽었어요.' }));
+        if (varied) txt.appendChild(h('div', { class: 'end-sub var', text: '골라 읽기로 이번에는 다른 이야기가 되었어요!' }));
         txt.appendChild(h('div', { class: 'end-btns' }, [
           btn('↺ 처음부터', '', function () { go(0); }, { 'data-act': 'again' }),
+          varied ? btn('📚 이 이야기도 책장에 꽂기', '', saveVariant, { 'data-act': 'save-variant' }) : null,
           btn('이야기 돌아보기', '', function () { quiz(book); }, { 'data-act': 'to-quiz' }),
           btn('📚 책장으로', 'primary', shelf, { 'data-act': 'shelf' })
         ]));
@@ -693,6 +787,7 @@
       prevB.disabled = idx === 0;
       nextB.disabled = idx === pages.length - 1;
       mark(-1);
+      if (playing) SL.sfx.ambient(p.sc.bg, p.sc.tm);
     }
     function mark(k, isEcho) {
       cur = k;
@@ -700,20 +795,134 @@
       echoTip.textContent = isEcho ? '이제 따라 읽어 봐요' : '';
       if (k >= 0 && sentEls[k] && sentEls[k].scrollIntoView) { try { sentEls[k].scrollIntoView({ block: 'nearest' }); } catch (e) { } }
     }
-    function halt() { runId++; clearTimeout(pauseTimer); SL.stopSpeak(); mark(-1); }
-    function stopPlay() { playing = false; halt(); playBtn.textContent = '🔊 읽어 주기'; playBtn.setAttribute('data-ic', '🔊'); }
-    function go(i, keepPlaying) {
+
+    /* ---- 말하는 인물 움직이기 · 말풍선 · 흉내 내는 말 효과음 ---- */
+    function quiet() {
+      fxTimers.forEach(clearTimeout); fxTimers = [];
+      var sc = sceneEl(); if (!sc) return;
+      sc.classList.remove('narrating');
+      sc.querySelectorAll('.talk').forEach(function (x) { x.classList.remove('talk'); });
+      sc.querySelectorAll('.bubble').forEach(function (x) { x.remove(); });
+    }
+    function speakerEl(who) {
+      var sc = sceneEl(); if (!sc || who === 'narr') return null;
+      if (who === 'hero') return sc.querySelector('.ch[data-k="c0"], .ch.hero');
+      var role = null; roles.forEach(function (r) { if (r.key === who) role = r; });
+      if (!role) return null;
+      var all = sc.querySelectorAll('.ch');
+      for (var i = 0; i < all.length; i++) if (all[i].textContent === role.e) return all[i];
+      return null;
+    }
+    function onPart(part, msLen, sentEl) {
+      quiet();
+      var sc = sceneEl(); if (!sc) return;
+      if (part.who === 'narr') sc.classList.add('narrating');
+      else {
+        var el = speakerEl(part.who);
+        if (el) {
+          el.classList.add('talk');
+          var b = h('span', { class: 'bubble', text: Array.from(part.t).length > 34 ? Array.from(part.t).slice(0, 32).join('') + '…' : part.t, 'data-bubble': part.who });
+          placeNear(b, el, sc);
+          sc.appendChild(b);
+          fitInside(b, sc);
+        }
+      }
+      try { window.dispatchEvent(new CustomEvent('sl-part', { detail: { who: part.who, talk: !!sc.querySelector('.ch.talk'), bubble: !!sc.querySelector('.bubble'), narr: sc.classList.contains('narrating') } })); } catch (e) { }
+      /* 흉내 내는 말: 읽는 자리(글자 위치 비율)에 맞춰 효과음 + 반짝 */
+      var segs = SL.markWords(part.t), pos = 0, total = Array.from(part.t).length || 1;
+      var spans = sentEl ? Array.prototype.slice.call(sentEl.querySelectorAll('.w-mime')) : [];
+      segs.forEach(function (seg) {
+        if (seg.c === 'w-mime') {
+          var at = pos / total, word = seg.t, span = null;
+          for (var i = 0; i < spans.length; i++) if (spans[i].textContent === word && !spans[i]._used) { span = spans[i]; span._used = true; break; }
+          fxTimers.push(setTimeout(function () {
+            SL.sfx.play(word);
+            if (span) { span.classList.remove('pop'); void span.offsetWidth; span.classList.add('pop'); }
+          }, Math.max(0, at * msLen - 60)));
+        }
+        pos += Array.from(seg.t).length;
+      });
+    }
+    /* 문장 하나를 해설·대사로 나눠 차례로 읽는다 (마음에 따라 빠르기를 조금 바꾼다) */
+    function speak(sentence, spk, at, sentEl, done, isLive) {
+      var parts = SL.speechParts(sentence, spk, at).parts, k = 0, mood = (pages[idx].sc || {}).mood;
+      if (sentEl) sentEl.querySelectorAll('.w-mime').forEach(function (x) { x._used = false; });
+      (function next() {
+        if (!isLive()) return;
+        if (k >= parts.length) { quiet(); done(); return; }
+        var p = parts[k++], v = voiceOf(book, p.who);
+        SL.say(p.t, { style: v.style, rate: Math.round(v.rate * feelRate(p.t, mood) * 100) / 100, onStart: function (len) { if (isLive()) onPart(p, len, sentEl); } }, function () { next(); });
+      })();
+    }
+
+    function halt() { runId++; clearTimeout(pauseTimer); SL.stopSpeak(); quiet(); mark(-1); }
+    function stopPlay() { playing = false; halt(); SL.sfx.stopAmbient(); keepAwake(false); playBtn.textContent = '🔊 읽어 주기'; playBtn.setAttribute('data-ic', '🔊'); }
+
+    /* ---- 골라 읽기 ---- */
+    function branchAt(i) { for (var a = 0; a < bpoints.length; a++) if (bpoints[a].at + 1 === i) return bpoints[a]; return null; }
+    function showChoice(x, then) {
+      halt();
+      var lb = liveBook(), ch = S.branchChoices(lb, x.i, 3);
+      var box = h('div', { class: 'choice', role: 'dialog', 'aria-label': ch.q, 'data-choice': x.key, 'data-mine': ch.mine }, [
+        h('div', { class: 'cq', text: '🔀 ' + ch.q }),
+        h('div', { class: 'copts' }, ch.cards.map(function (c) {
+          return h('button', { type: 'button', class: 'copt', 'data-opt': c.id, onclick: function () { pickBranch(x, c.id, then); } }, [h('span', { class: 'ce', text: c.e, 'aria-hidden': 'true' }), h('span', { class: 'cn', text: c.n })]);
+        }))
+      ]);
+      stage.appendChild(box);
+      SL.say(ch.q, voiceOf(book, 'narr'));
+    }
+    function pickBranch(x, id, then) {
+      SL.stopSpeak();
+      chosen[x.at + 1] = true;
+      if (id !== cur$.picks[x.key]) {
+        try {
+          var lb = liveBook(), picks = S.branch(lb, x.i, id);
+          var nb = { ep: book.ep, cfg: book.cfg, seed: book.seed, name: book.name, picks: picks };
+          var raw = S.compose(nb), deco = {};
+          Object.keys(book.deco || {}).forEach(function (k) { if (+k < x.at) deco[k] = book.deco[k]; });
+          cur$ = { picks: picks, pages: raw, deco: deco };
+          pages = SL.buildBook(liveBook());
+          bpoints = S.branchPoints(liveBook());
+          varied = true;
+        } catch (e) { console.warn('골라 읽기: 이야기를 바꾸지 못했어요', e); }
+      }
+      SL.sfx.play('sparkle');
+      idx = x.at + 1;
+      render(1);
+      if (then) then(); else if (playing) playPage();
+    }
+    function saveVariant() {
+      var nb = S.newBook(book.ep, book.cfg);
+      nb.picks = cur$.picks; nb.seed = book.seed; nb.name = book.name; nb.author = book.author;
+      nb.title = Array.from(book.title + ' 2').slice(0, 26).join('');
+      if (book.swap) nb.swap = book.swap;
+      if (book.voices) nb.voices = book.voices;
+      nb.pages = S.compose(nb); nb.at = Date.now();
+      var keep = { id: nb.id, at: nb.at, ep: nb.ep, cfg: nb.cfg, picks: nb.picks, seed: nb.seed, name: nb.name, ending: nb.picks.ending, title: nb.title, author: nb.author, pages: nb.pages, len: nb.pages.length, swap: nb.swap, voices: nb.voices };
+      data.books = [keep].concat(data.books);
+      if (persist()) toast('"' + keep.title + '"을(를) 책장에 꽂았어요.');
+    }
+
+    function go(i, keepPlaying, after) {
       if (i < 0 || i >= pages.length || i === idx) { if (!keepPlaying) halt(); return; }
       if (!keepPlaying && playing) stopPlay(); else if (!keepPlaying) halt();
+      var x = branchMode && i === idx + 1 ? branchAt(i) : null;
+      if (x && !chosen[i]) { showChoice(x, after); return; }
       var dir = i > idx ? 1 : -1;
       idx = i;
       render(dir);
+      if (after) after();
     }
     function startPlay() {
       playing = true;
       playBtn.textContent = '⏸ 멈추기';
       playBtn.setAttribute('data-ic', '⏸');
+      keepAwake(true);
       if (pages[idx].kind === 'end') { go(0, true); }
+      SL.sfx.ambient(pages[idx].sc.bg, pages[idx].sc.tm);
+      var open = stage.querySelector('.choice');
+      if (open) return; /* 갈림길에서 고르기를 기다리는 중 */
       playPage();
     }
     function playPage() {
@@ -735,8 +944,7 @@
           }
           pauseTimer = setTimeout(function () {
             if (my !== runId || !playing) return;
-            go(idx + 1, true);
-            playPage();
+            go(idx + 1, true, function () { if (playing) playPage(); });
           }, SL.ms(900));
           return;
         }
@@ -744,8 +952,8 @@
         for (var a = 0; a < k; a++) at += quotesIn(list[a]);
         mark(k);
         var nx = list[k + 1] || (sentencesOf(pages[idx + 1] || {})[0]);
-        if (nx) { var np = SL.speechParts(nx, list[k + 1] ? pages[idx].spk : (pages[idx + 1] || {}).spk, list[k + 1] ? at + quotesIn(text) : 0).parts[0]; SL.prefetch(np.t, voiceOf(book, np.who)); }
-        sayLine(book, text, pages[idx].spk, at, function () {
+        if (nx) { var np = SL.speechParts(nx, list[k + 1] ? pages[idx].spk : (pages[idx + 1] || {}).spk, list[k + 1] ? at + quotesIn(text) : 0).parts[0]; var nv = voiceOf(book, np.who); SL.prefetch(np.t, { style: nv.style, rate: Math.round(nv.rate * feelRate(np.t, ((pages[list[k + 1] ? idx : idx + 1] || {}).sc || {}).mood) * 100) / 100 }); }
+        speak(text, pages[idx].spk, at, sentEls[k], function () {
           if (my !== runId) return;
           if (!echo || pages[idx].kind !== 'text') { k++; next(); return; }
           /* 따라 읽기: 같은 문장을 아이가 따라 읽을 시간 (읽은 길이만큼 + 1초) */
@@ -763,35 +971,98 @@
       var my = runId, at = 0;
       for (var a = 0; a < k; a++) at += quotesIn(list[a]);
       mark(k);
-      sayLine(book, list[k], pages[idx].spk, at, function () { if (my === runId) mark(-1); }, function () { return my === runId; });
+      speak(list[k], pages[idx].spk, at, sentEls[k], function () { if (my === runId) mark(-1); }, function () { return my === runId; });
     }
 
-    /* 옆으로 밀어 넘기기: 60px 이상, 가로가 세로의 1.5배 넘을 때만 */
-    var sx = 0, sy = 0, tracking = false;
-    stage.addEventListener('pointerdown', function (e) { tracking = true; sx = e.clientX; sy = e.clientY; });
-    stage.addEventListener('pointerup', function (e) {
-      if (!tracking) return; tracking = false;
-      var dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(idx + (dx < 0 ? 1 : -1));
+    /* ---- 손가락으로 책장 넘기기: 끄는 만큼 종이가 들리고, 3분의 1 넘게 끌면 넘어간다 ---- */
+    var sx = 0, sy = 0, tracking = false, dragging = false, pid = null;
+    function curPg() { return stage.querySelector('.pg'); }
+    stage.addEventListener('pointerdown', function (e) {
+      if (e.button > 0 || stage.querySelector('.choice')) return;
+      tracking = true; dragging = false; sx = e.clientX; sy = e.clientY; pid = e.pointerId;
     });
-    stage.addEventListener('pointercancel', function () { tracking = false; });
+    stage.addEventListener('pointermove', function (e) {
+      if (!tracking || e.pointerId !== pid) return;
+      var dx = e.clientX - sx, dy = e.clientY - sy, pg = curPg();
+      if (!dragging) {
+        if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+        var dirOk = dx < 0 ? idx < pages.length - 1 : idx > 0;
+        if (!dirOk || !pg) { tracking = false; return; }
+        dragging = true;
+        try { stage.setPointerCapture(pid); } catch (er) { }
+        pg.classList.remove('turn-next', 'turn-prev', 'opening');
+        pg.classList.add('dragging', dx < 0 ? 'drag-next' : 'drag-prev');
+      }
+      if (!pg) return;
+      var w = stage.clientWidth || 1, f = Math.max(0, Math.min(1, Math.abs(dx) / (w * 0.8)));
+      pg.style.setProperty('--turn', f.toFixed(3));
+      pg.style.transform = 'rotateY(' + (dx < 0 ? -1 : 1) * f * 100 + 'deg)';
+    });
+    function endDrag(e, cancel) {
+      if (!tracking) return;
+      tracking = false;
+      var dx = e.clientX - sx, dy = e.clientY - sy, pg = curPg();
+      if (!dragging) {
+        /* 끌지 않고 짧게 민 경우: 예전처럼 60px 넘게 옆으로 밀면 넘긴다 */
+        if (!cancel && Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(idx + (dx < 0 ? 1 : -1));
+        return;
+      }
+      dragging = false;
+      var w = stage.clientWidth || 1;
+      if (!cancel && Math.abs(dx) > w * 0.3) { go(idx + (dx < 0 ? 1 : -1)); return; }
+      if (pg) { pg.classList.add('snap'); pg.style.transform = ''; pg.style.removeProperty('--turn'); setTimeout(function () { pg.classList.remove('dragging', 'drag-next', 'drag-prev', 'snap'); }, 260); }
+    }
+    stage.addEventListener('pointerup', function (e) { endDrag(e, false); });
+    stage.addEventListener('pointercancel', function (e) { endDrag(e, true); });
+
+    /* ---- 극장 모드: 전체 화면, 위아래 줄을 숨기고 그림책만. 화면을 누르면 줄이 잠깐 나온다 ---- */
+    var scrEl = null, uiTimer = null;
+    function theater(on) {
+      if (!scrEl) return;
+      scrEl.classList.toggle('theater', on);
+      theaterBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on) {
+        try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () { }); } catch (e) { }
+        showUi();
+      } else {
+        scrEl.classList.remove('ui-on');
+        try { if (document.fullscreenElement) document.exitFullscreen().catch(function () { }); } catch (e) { }
+      }
+    }
+    function showUi() {
+      if (!scrEl || !scrEl.classList.contains('theater')) return;
+      scrEl.classList.add('ui-on');
+      clearTimeout(uiTimer);
+      uiTimer = setTimeout(function () { if (scrEl) scrEl.classList.remove('ui-on'); }, 3000);
+    }
+    function onFs() { if (!document.fullscreenElement && scrEl && scrEl.classList.contains('theater')) theater(false); }
+    var theaterBtn = h('button', { type: 'button', class: 'hbtn hbox', 'aria-label': '극장 모드', title: '극장 모드 (전체 화면)', 'data-act': 'theater', 'aria-pressed': 'false', onclick: function () { theater(!scrEl.classList.contains('theater')); } }, [SL.hicon('theater'), h('span', { text: '극장' })]);
+    stage.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('.s, .ch, .ob, .choice, button')) showUi(); });
+
     function onKey(e) {
       if (e.key === 'ArrowRight') { e.preventDefault(); go(idx + 1); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); go(idx - 1); }
-      else if (e.key === 'Escape') { e.preventDefault(); shelf(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (scrEl && scrEl.classList.contains('theater')) theater(false); else shelf(); }
     }
     function onVis() { if (document.hidden) stopPlay(); }
 
-    screen('read', [
+    scrEl = screen('read', [
       h('header', { class: 'lab read-h' }, [h('button', { type: 'button', class: 'hbtn', 'aria-label': '책장으로', title: '닫기', 'data-act': 'close', onclick: shelf }, [SL.hicon('close')]), h('div', { class: 'grow htitle read-t', text: book.title }), badge,
-        h('button', { type: 'button', class: 'hbtn hbox', 'aria-label': '꾸미기 (배경·그림·목소리)', title: '꾸미기', 'data-act': 'decorate', onclick: function () { stopPlay(); decorEditor(book, pages[idx], function () { pages = SL.buildBook(book); render(0); }); } }, [SL.hicon('paint'), h('span', { text: '꾸미기' })]),
-        h('button', { type: 'button', class: 'hbtn hbox', 'aria-label': '영상(MP4)으로 내려받기', title: '영상으로 내려받기', 'data-act': 'video', onclick: function () { stopPlay(); videoExport(book); } }, [SL.hicon('video'), h('span', { text: '영상' })])]),
+        h('button', { type: 'button', class: 'hbtn hbox', 'aria-label': '꾸미기 (배경·그림·목소리)', title: '꾸미기', 'data-act': 'decorate', onclick: function () { stopPlay(); decorEditor(book, pages[idx], function () { cur$ = { picks: book.picks || {}, pages: book.pages, deco: book.deco }; varied = false; chosen = {}; pages = SL.buildBook(book); roles = rolesOf(book); render(0); }); } }, [SL.hicon('paint'), h('span', { text: '꾸미기' })]),
+        h('button', { type: 'button', class: 'hbtn hbox', 'aria-label': '영상(MP4)으로 내려받기', title: '영상으로 내려받기', 'data-act': 'video', onclick: function () { stopPlay(); videoExport(book); } }, [SL.hicon('video'), h('span', { text: '영상' })]),
+        theaterBtn]),
       stage,
-      h('div', { class: 'bar bottom' }, [echoBtn, h('span', { class: 'sp' }), prevB, pno, nextB, h('span', { class: 'sp' }), playBtn])
+      h('div', { class: 'bar bottom' }, [echoBtn, branchBtn, h('span', { class: 'sp' }), prevB, pno, nextB, h('span', { class: 'sp' }), playBtn])
     ]);
     document.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', onVis);
-    leaveRead = function () { stopPlay(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); reading = false; };
+    document.addEventListener('fullscreenchange', onFs);
+    leaveRead = function () {
+      stopPlay(); clearTimeout(uiTimer);
+      document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); document.removeEventListener('fullscreenchange', onFs);
+      if (scrEl && scrEl.classList.contains('theater')) { try { if (document.fullscreenElement) document.exitFullscreen().catch(function () { }); } catch (e) { } }
+      scrEl = null; reading = false;
+    };
     reading = true;
     render(0);
     if (auto) startPlay();
@@ -1067,6 +1338,12 @@
         return btn(x[1], data.style === x[0] ? 'on' : '', function () { data.style = x[0]; persist(); draw(); speak('안녕! 이 목소리로 읽어 줄게요.'); }, { 'data-style': x[0] });
       })));
       box.appendChild(h('p', { class: 'small', text: '등장인물 목소리는 읽기 화면의 🎨 꾸미기 → 🎭 목소리에서 책마다 정해요.' }));
+      box.appendChild(h('h3', { text: '효과음 · 배경음' }));
+      box.appendChild(h('div', { class: 'row' }, [
+        btn('🔔 켜기', data.sfx !== false ? 'on' : '', function () { data.sfx = true; SL.sfx.setOn(true); persist(); draw(); SL.sfx.play('sparkle'); }, { 'data-sfx': 'on' }),
+        btn('🔕 끄기', data.sfx === false ? 'on' : '', function () { data.sfx = false; SL.sfx.setOn(false); persist(); draw(); }, { 'data-sfx': 'off' })
+      ]));
+      box.appendChild(h('p', { class: 'small', text: '흉내 내는 말(쿵쿵, 첨벙…)에 맞춘 효과음과 장소마다 작은 배경음이에요. 안드로이드에서는 "쿵" 같은 말에 살짝 진동해요.' }));
       box.appendChild(h('h3', { text: '읽는 빠르기' }));
       box.appendChild(h('div', { class: 'row' }, [[0.8, '🐢 느리게'], [1, '🙂 보통'], [1.2, '🐇 빠르게']].map(function (r) {
         return btn(r[1], data.rate === r[0] ? 'on' : '', function () { data.rate = r[0]; persist(); draw(); speak('이 빠르기로 읽어 줄게요.'); }, { 'data-rate': String(r[0]) });
@@ -1093,6 +1370,7 @@
     fitVV();
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { }); } catch (e) { }
+  SL.sfx.setOn(data.sfx !== false);
   /* 한 번 받아 둔 AI 목소리는 앱을 열 때 바로 불러온다 (캐시에서, 인터넷 없이) */
   if (data.aiReady || window.__SL_FAKE_TTS) SL.loadModel().catch(function () { });
 

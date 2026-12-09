@@ -774,6 +774,51 @@
     }
     return book;
   }
+  /* ---------- 골라 읽기: 읽는 중에 해결·마지막 장면을 다시 고른다 ----------
+     branchPoints: 갈림길 단계와 그 단계의 첫 쪽 번호(문장 쪽 기준, 0부터).
+     저장된 쪽이 지금 엔진으로 만든 쪽과 다르면(예전 책) 갈림길을 내지 않는다 */
+  var BRANCH_KINDS = { sol: 1, ending: 1 };
+  function branchPoints(book) {
+    var steps = plan(book.cfg, book.ep), out = [];
+    try {
+      var all = compose(book);
+      var saved = Array.isArray(book.pages) && book.pages.length ? book.pages : all;
+      if (saved.length !== all.length || saved.some(function (p, k) { return p.t !== all[k].t; })) return [];
+      steps.forEach(function (step, i) {
+        if (!BRANCH_KINDS[step.kind]) return;
+        var at = draft(book, i).length;
+        if (at < all.length) out.push({ i: i, key: step.key, kind: step.kind, at: at });
+      });
+    } catch (e) { return []; }
+    return out;
+  }
+  /* 갈림길에서 보여 줄 카드: 원래 고른 카드 + 다른 카드 (모두 n장) */
+  function branchChoices(book, i, n, r) {
+    var steps = plan(book.cfg, book.ep), key = steps[i].key, mine = book.picks[key];
+    var all = allOptionsAt(book, i), own = null;
+    for (var a = 0; a < all.length; a++) if (all[a].id === mine) own = all[a];
+    var rest = SL.shuffle(optionsAt(book, i, r).filter(function (c) { return c.id !== mine; }), r || Math.random);
+    var list = (own ? [own] : []).concat(rest).slice(0, n || 3);
+    return { q: question(book, i), cards: SL.shuffle(list, r || Math.random), mine: mine };
+  }
+  /* 갈림길 i 에서 id 를 고른 새 picks. 뒤 단계는 원래 카드가 아직 고를 수 있으면 그대로, 아니면 새로 고른다 */
+  function branch(book, i, id, r) {
+    var steps = plan(book.cfg, book.ep);
+    var nb = { ep: book.ep, cfg: book.cfg, seed: book.seed, name: book.name, picks: {} };
+    for (var k = 0; k < i; k++) nb.picks[steps[k].key] = book.picks[steps[k].key];
+    nb.picks[steps[i].key] = id;
+    for (var j = i + 1; j < steps.length; j++) {
+      var key = steps[j].key, all = allOptionsAt(nb, j);
+      var keep = all.some(function (c) { return c.id === book.picks[key]; });
+      if (keep) nb.picks[key] = book.picks[key];
+      else {
+        var opts = optionsAt(nb, j, r);
+        if (!opts.length) throw new Error('고를 카드가 없음: ' + key);
+        nb.picks[key] = SL.pick(opts, r || Math.random).id;
+      }
+    }
+    return nb.picks;
+  }
   function autoTitle(book) {
     var st = stateAt(book, 1);
     var t = fmt(WORLD[book.ep].title, { H: book.name || (st.hero ? st.hero.n : '주인공') });
@@ -793,5 +838,5 @@
   }
 
   SL.data = { HEROES: HEROES, TRAITS: TRAITS, ITEMS: ITEMS, TIMES: TIMES, PLACES: PLACES, FRIENDS: FRIENDS, VILLAINS: VILLAINS, WORLDS: WORLDS, WORLD: WORLD, EVENTS: EVENTS, VEVENTS: VEVENTS, FEELS: FEELS, SOLVES: SOLVES, ENDS: ENDS, OUTCOMES: OUTCOMES, PRESETS: PRESETS, FULL_DETAIL: FULL_DETAIL, PART: PART };
-  SL.story = { plan: plan, normCfg: normCfg, newBook: newBook, stateAt: stateAt, optionsAt: optionsAt, allOptionsAt: allOptionsAt, question: question, compose: compose, draft: draft, randomFill: randomFill, autoTitle: autoTitle, estimate: estimate, pickEmoji: pickEmoji };
+  SL.story = { plan: plan, normCfg: normCfg, newBook: newBook, stateAt: stateAt, optionsAt: optionsAt, allOptionsAt: allOptionsAt, question: question, compose: compose, draft: draft, randomFill: randomFill, branchPoints: branchPoints, branchChoices: branchChoices, branch: branch, autoTitle: autoTitle, estimate: estimate, pickEmoji: pickEmoji };
 })(window.SL);

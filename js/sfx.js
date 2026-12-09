@@ -1,0 +1,158 @@
+/* 그림책 공방 — 효과음 · 배경음 · 진동
+   소리 파일 없이 브라우저(Web Audio)가 그 자리에서 만든다 → 저작권·용량 부담이 없고 오프라인에서도 난다.
+   - 흉내 내는 말(쿵쿵, 첨벙 …)을 읽는 순간 짧은 효과음
+   - 장소마다 아주 작은 배경음(파도, 귀뚜라미, 새, 바람 …)
+   - "쿵" 같은 말에서 살짝 진동 (안드로이드만. 아이폰 사파리는 진동을 지원하지 않는다)
+   설정에서 끌 수 있다(SL.sfx.setOn). 테스트는 'sl-sfx' 이벤트로 무엇이 났는지 본다 */
+(function (SL) {
+  'use strict';
+  var on = true;
+  var master = null, ambGain = null, amb = null, noiseBuf = null;
+
+  /* 흉내 내는 말 → 소리 종류 */
+  var KIND = {};
+  function put(kind, words) { words.split(' ').forEach(function (w) { KIND[w] = kind; }); }
+  put('thud', '쿵쿵 쿵 쾅 꽈당 철퍼덕 와르르 덜컥 훌러덩');
+  put('boom', '펑 쿠르릉 부르릉');
+  put('knock', '딱딱 탁 뚝 뚝딱뚝딱 똑똑 딸깍 찰칵');
+  put('splash', '풍덩 첨벙첨벙 철썩철썩');
+  put('drip', '주룩주룩 졸졸 쪼르르 꿀꺽');
+  put('bubble', '보글보글 부글부글 뽀글뽀글 꼬르륵꼬르륵');
+  put('sparkle', '반짝반짝 반짝 뾰로롱 띠링띠링 번쩍 사르르');
+  put('whoosh', '휘이잉 휘잉 쌩쌩 쌩 휙휙 휙 휘익 슝 훨훨 펄럭펄럭 우수수');
+  put('breeze', '살랑살랑 솔솔 팔랑팔랑 하늘하늘');
+  put('hop', '깡충깡충 폴짝폴짝 동동 둥실둥실 둥실 둥둥');
+  put('roll', '데굴데굴 빙글빙글');
+  put('step', '살금살금 성큼성큼 엉금엉금 슬금슬금 다다다 허둥지둥 뒤적뒤적 바스락바스락 사각사각 뽀드득');
+  put('heart', '콩닥콩닥');
+  put('beep', '삐빅삐빅 삐삐삐 삐리삐리 삐익');
+  put('buzz', '붕붕');
+  put('chirp', '짹짹 삐약삐약');
+  put('growl', '어흥 크앙');
+  put('shiver', '덜덜 후들후들');
+  var SHAKE = { thud: [40], boom: [30, 30, 50], splash: [25], heart: [20, 80, 20] };
+
+  function ctx() { return SL.audio ? SL.audio() : null; }
+  function out() {
+    var a = ctx(); if (!a) return null;
+    if (!master) { master = a.createGain(); master.gain.value = 0.5; master.connect(a.destination); }
+    return master;
+  }
+  function noise(a) {
+    if (noiseBuf) return noiseBuf;
+    noiseBuf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+    var d = noiseBuf.getChannelData(0), r = SL.rng(7);
+    for (var i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
+    return noiseBuf;
+  }
+  /* 소리 한 토막: 발진기 */
+  function tone(a, dest, t, type, f0, f1, dur, vol) {
+    var o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
+  }
+  /* 소리 한 토막: 걸러 낸 잡음 */
+  function hiss(a, dest, t, ftype, f0, f1, q, dur, vol) {
+    var s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = noise(a); f.type = ftype; f.Q.value = q || 1;
+    f.frequency.setValueAtTime(f0, t); if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
+  }
+  var MAKE = {
+    thud: function (a, d, t) { tone(a, d, t, 'sine', 150, 45, 0.35, 0.9); hiss(a, d, t, 'lowpass', 500, 120, 1, 0.18, 0.4); },
+    boom: function (a, d, t) { tone(a, d, t, 'sine', 90, 35, 0.7, 0.8); hiss(a, d, t, 'lowpass', 900, 100, 0.7, 0.6, 0.5); },
+    knock: function (a, d, t) { tone(a, d, t, 'triangle', 900, 500, 0.06, 0.5); tone(a, d, t + 0.14, 'triangle', 850, 480, 0.06, 0.45); },
+    splash: function (a, d, t) { hiss(a, d, t, 'bandpass', 1800, 500, 0.8, 0.45, 0.7); tone(a, d, t, 'sine', 300, 120, 0.15, 0.3); },
+    drip: function (a, d, t) { for (var i = 0; i < 3; i++) tone(a, d, t + i * 0.13, 'sine', 900 + i * 120, 1600, 0.08, 0.35); },
+    bubble: function (a, d, t) { for (var i = 0; i < 5; i++) tone(a, d, t + i * 0.07, 'sine', 300 + i * 60, 700 + i * 90, 0.06, 0.3); },
+    sparkle: function (a, d, t) { [1568, 2093, 2637, 3136].forEach(function (f, i) { tone(a, d, t + i * 0.07, 'sine', f, f, 0.35, 0.18); }); },
+    whoosh: function (a, d, t) { hiss(a, d, t, 'bandpass', 400, 2500, 1.2, 0.5, 0.55); },
+    breeze: function (a, d, t) { hiss(a, d, t, 'bandpass', 700, 1200, 0.6, 0.8, 0.25); },
+    hop: function (a, d, t) { tone(a, d, t, 'sine', 300, 900, 0.14, 0.45); tone(a, d, t + 0.18, 'sine', 320, 950, 0.14, 0.4); },
+    roll: function (a, d, t) { for (var i = 0; i < 6; i++) tone(a, d, t + i * 0.06, 'triangle', 260 - i * 15, 200, 0.05, 0.3); },
+    step: function (a, d, t) { for (var i = 0; i < 3; i++) hiss(a, d, t + i * 0.16, 'lowpass', 700, 300, 1, 0.07, 0.4); },
+    heart: function (a, d, t) { tone(a, d, t, 'sine', 70, 50, 0.12, 0.9); tone(a, d, t + 0.18, 'sine', 70, 50, 0.12, 0.7); },
+    beep: function (a, d, t) { tone(a, d, t, 'square', 1200, 1200, 0.07, 0.12); tone(a, d, t + 0.12, 'square', 1500, 1500, 0.07, 0.12); },
+    buzz: function (a, d, t) { tone(a, d, t, 'sawtooth', 180, 200, 0.4, 0.1); },
+    chirp: function (a, d, t) { tone(a, d, t, 'sine', 2500, 4000, 0.07, 0.2); tone(a, d, t + 0.12, 'sine', 2600, 4200, 0.07, 0.18); },
+    growl: function (a, d, t) { tone(a, d, t, 'sawtooth', 90, 70, 0.5, 0.2); hiss(a, d, t, 'lowpass', 300, 200, 2, 0.5, 0.3); },
+    shiver: function (a, d, t) { for (var i = 0; i < 6; i++) tone(a, d, t + i * 0.05, 'triangle', 500, 520, 0.04, 0.15); },
+    pop: function (a, d, t) { tone(a, d, t, 'sine', 600, 1200, 0.09, 0.35); }
+  };
+
+  function emit(kind, word) { try { window.dispatchEvent(new CustomEvent('sl-sfx', { detail: { kind: kind, word: word || '' } })); } catch (e) { } }
+  function vibrate(kind) { var p = SHAKE[kind]; if (p && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { } } }
+
+  /* 효과음 한 번 (kind 또는 흉내 내는 말) */
+  function play(kindOrWord) {
+    var kind = MAKE[kindOrWord] ? kindOrWord : KIND[kindOrWord];
+    if (!on || !kind) return null;
+    emit(kind, MAKE[kindOrWord] ? '' : kindOrWord);
+    vibrate(kind);
+    var a = ctx(), d = out();
+    if (!a || !d) return kind;
+    if (a.state === 'suspended') { try { a.resume(); } catch (e) { } }
+    try { MAKE[kind](a, d, a.currentTime + 0.01); } catch (e) { }
+    return kind;
+  }
+
+  /* ---------- 배경음: 장소·시간마다 아주 작게, 읽어 주는 동안만 ---------- */
+  function ambientOf(bg, tm) {
+    if (/^(space|moon|mars|starland)$/.test(bg)) return 'space';
+    if (/^(sea|beach|island)$/.test(bg)) return 'waves';
+    if (tm === 'night' || bg === 'night') return 'crickets';
+    if (/^(ice|mountain)$/.test(bg)) return 'wind';
+    if (bg === 'volcano') return 'rumble';
+    if (/^(forest|jungle|meadow|field|rainbow)$/.test(bg)) return 'birds';
+    return null;
+  }
+  function stopAmbient() {
+    if (!amb) return;
+    var a = ctx(), x = amb; amb = null;
+    try { x.g.gain.setTargetAtTime(0.0001, a.currentTime, 0.4); } catch (e) { }
+    setTimeout(function () { x.stop(); }, 1500);
+  }
+  function startAmbient(name) {
+    var a = ctx(), d = out();
+    if (!a || !d) return;
+    var g = a.createGain(); g.gain.value = 0.0001; g.connect(d);
+    var nodes = [], timers = [];
+    function src(ftype, f, q, vol, lfo) {
+      var s = a.createBufferSource(), fl = a.createBiquadFilter(), sg = a.createGain();
+      s.buffer = noise(a); s.loop = true; fl.type = ftype; fl.frequency.value = f; fl.Q.value = q; sg.gain.value = vol;
+      s.connect(fl); fl.connect(sg); sg.connect(g); s.start();
+      if (lfo) { var o = a.createOscillator(), og = a.createGain(); o.frequency.value = lfo[0]; og.gain.value = lfo[1]; o.connect(og); og.connect(sg.gain); o.start(); nodes.push(o); }
+      nodes.push(s);
+    }
+    function every(ms, fn) { (function loop() { timers.push(setTimeout(function () { try { fn(a.currentTime); } catch (e) { } loop(); }, ms * (0.6 + Math.random() * 0.8))); })(); }
+    if (name === 'waves') src('lowpass', 600, 0.7, 0.5, [0.12, 0.45]);
+    else if (name === 'wind') src('bandpass', 500, 0.8, 0.4, [0.2, 0.3]);
+    else if (name === 'rumble') src('lowpass', 120, 1, 0.8, [0.3, 0.4]);
+    else if (name === 'space') {
+      [110, 164.8, 220].forEach(function (f) { var o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.value = f; og.gain.value = 0.08; o.connect(og); og.connect(g); o.start(); nodes.push(o); });
+    } else if (name === 'crickets') every(900, function (t) { for (var i = 0; i < 4; i++) tone(a, g, t + i * 0.045, 'sine', 4200, 4200, 0.03, 0.25); });
+    else if (name === 'birds') every(2600, function (t) { var f = 2200 + Math.random() * 1500; tone(a, g, t, 'sine', f, f * 1.4, 0.09, 0.3); tone(a, g, t + 0.14, 'sine', f * 1.1, f * 1.5, 0.08, 0.25); });
+    g.gain.setTargetAtTime(name === 'space' ? 0.25 : 0.12, a.currentTime, 0.8);
+    amb = { name: name, g: g, stop: function () { timers.forEach(clearTimeout); nodes.forEach(function (n) { try { n.stop(); } catch (e) { } }); try { g.disconnect(); } catch (e) { } } };
+  }
+  function ambient(bg, tm) {
+    var name = on ? ambientOf(bg, tm) : null;
+    if (amb && amb.name === name) return name;
+    stopAmbient();
+    if (name) { startAmbient(name); emit('amb:' + name, ''); }
+    return name;
+  }
+
+  SL.sfx = {
+    kindOf: function (word) { return KIND[word] || null; },
+    play: play,
+    ambient: ambient,
+    stopAmbient: stopAmbient,
+    ambientOf: ambientOf,
+    isOn: function () { return on; },
+    setOn: function (v) { on = !!v; if (!on) stopAmbient(); }
+  };
+})(window.SL);

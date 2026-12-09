@@ -271,12 +271,16 @@
   }
   SL.normalizePcm = normalize;
   /* 테스트·진단용: 문장을 읽기 시작할 때 알린다 */
-  function announce(text, style, silent) { try { global.dispatchEvent(new CustomEvent('sl-say', { detail: { text: text, style: style, silent: !!silent } })); } catch (e) { } }
+  function announce(text, style, silent, rate) { try { global.dispatchEvent(new CustomEvent('sl-say', { detail: { text: text, style: style, silent: !!silent, rate: rate || 1 } })); } catch (e) { } }
+  /* opts.onStart(소리 길이 ms): 소리가 시작될 때 한 번 (말하는 인물 움직이기, 효과음 때 맞추기) */
+  function started(opts, msLen) { if (opts.onStart) { try { opts.onStart(msLen); } catch (e) { } } }
 
   /* 소리 없이 예상 시간만큼 기다린다 (모델 준비 전·실패 때) */
   function silentSay(text, opts, done) {
-    announce(text, opts.style, true);
-    var t = setTimeout(function () { done(true); }, expectMs(text, opts.rate));
+    announce(text, opts.style, true, opts.rate);
+    var len = expectMs(text, opts.rate);
+    started(opts, len);
+    var t = setTimeout(function () { done(true); }, len);
     return { cancel: function () { clearTimeout(t); } };
   }
   /* AI 목소리로 한 문장. 합성이 너무 오래 걸리면(예상 시간의 3배 + 5초) 소리 없이 넘어간다 */
@@ -302,8 +306,9 @@
       src.buffer = buf;
       src.connect(a.destination);
       src.onended = function () { finish(true); };
-      announce(text, opts.style, false);
+      announce(text, opts.style, false, opts.rate);
       src.start();
+      started(opts, buf.duration * 1000);
       /* onended 가 오지 않는 경우 대비: 소리 길이 + 1초 */
       timer = setTimeout(function () { finish(true); }, buf.duration * 1000 + ms(1000));
     }).catch(function (e) {
