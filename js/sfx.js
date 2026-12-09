@@ -10,6 +10,8 @@
   var master = null, amb = null;
   /* 효과음 크기(배경음과 목소리는 그대로): 0.5 → 0.3 (약 -4.4dB) */
   var FX_VOL = 0.6;
+  /* 배경음 크기 배수 */
+  var AMB_VOL = 0.7;
   /* 효과음만 지나가는 소리 크기 마디 (소리 판마다 하나) */
   function fxBus(a, dest) {
     if (!a._slFx || a._slFxTo !== dest) { a._slFx = a.createGain(); a._slFx.gain.value = FX_VOL; a._slFx.connect(dest); a._slFxTo = dest; }
@@ -185,7 +187,8 @@
       [110, 164.8, 220].forEach(function (f) { var o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.value = f; og.gain.value = 0.08; o.connect(og); og.connect(g); begin(o); });
     } else if (name === 'crickets') every(900, function (t) { for (var i = 0; i < 4; i++) tone(a, g, t + i * 0.045, 'sine', 4200, 4200, 0.03, 0.25); });
     else if (name === 'birds') every(2600, function (t) { var f = 2200 + (t1 ? r() : Math.random()) * 1500; tone(a, g, t, 'sine', f, f * 1.4, 0.09, 0.3); tone(a, g, t + 0.14, 'sine', f * 1.1, f * 1.5, 0.08, 0.25); });
-    var vol = name === 'space' ? 0.25 : 0.12;
+    /* 배경음 크기: 전보다 약 30% 작게 (약 -3dB) */
+    var vol = (name === 'space' ? 0.25 : 0.12) * AMB_VOL;
     g.gain.setTargetAtTime(vol, t0, 0.8);
     if (t1) g.gain.setTargetAtTime(0.0001, t1, 0.4);
     return { name: name, g: g, stop: function () { timers.forEach(clearTimeout); nodes.forEach(function (n) { try { n.stop(); } catch (e) { } }); try { g.disconnect(); } catch (e) { } } };
