@@ -187,7 +187,7 @@
     if (sc.mood === 'tense') { ctx.fillStyle = 'rgba(30,10,50,.22)'; ctx.fillRect(0, 0, w, hh); }
     page.items.forEach(function (it, i) {
       var dy = 0, s = 1, rot = 0;
-      if (st.talk && st.talk.it === it) {
+      if (st.talk && (st.talk.it === it || (st.talk.all && it.kind === 'ch'))) {
         var a = st.talk.age;
         dy = -Math.abs(Math.sin(a * Math.PI * 2.6)) * it.px * 0.13; s = 1.08; rot = Math.sin(a * Math.PI * 2.6) * 0.04;
       } else if (it.kind === 'ch') dy = Math.sin((st.t / 2.4 + i * 0.37) * Math.PI * 2) * it.px * 0.025;
@@ -327,7 +327,7 @@
     tl.parts.forEach(function (q) { if (now >= q.t0 && now < q.t1) talk = q; });
     ctx.drawImage(base.book, 0, 0);
     var z = page.kind === 'end' ? 1 : 1 + ZOOM * ease(Math.min(1, t / Math.max(1, tl.t1 - tl.t0)));
-    var st = { t: t, z: z, fx: page.fx, fxList: page.fxList, talk: talk && talk.it ? { it: talk.it, age: now - talk.t0, text: talk.t } : null };
+    var st = { t: t, z: z, fx: page.fx, fxList: page.fxList, talk: talk && talk.it ? { it: talk.it, all: talk.who === 'all', age: now - talk.t0, text: talk.t } : null };
     drawScene(ctx, page, SCN.x, SCN.y, SCN.w, SCN.h, bg, st);
     ctx.textBaseline = 'alphabetic';
     if (page.kind === 'cover') {
@@ -392,7 +392,8 @@
     /* 말하는 사람 → 장면 속 인물 */
     function speakerIt(p, who) {
       if (who === 'narr') return null;
-      if (who === 'hero') return p.items.filter(function (it) { return it.k === 'c0'; })[0] || null;
+      if (who === 'hero' || who === 'all') return p.items.filter(function (it) { return it.k === 'c0'; })[0] || null;
+      if (/^ev:/.test(who)) { var e = who.slice(3); return p.items.filter(function (it) { return it.e === e; })[0] || null; }
       var role = roles.filter(function (r) { return r.key === who; })[0];
       if (!role) return null;
       return p.items.filter(function (it) { return it.kind === 'ch' && it.e === role.e; })[0] || null;

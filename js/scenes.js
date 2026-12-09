@@ -274,8 +274,17 @@
   }
   SL.decorate = decorate;
 
+  /* 예전에 저장한 책: 글이 지금 조립한 글과 같으면 "누가 말하는지(spk)"는 새로 정한 것을 쓴다
+     (나중에 고친 대사 주인 — 모두 함께, 사건 속 인물 — 이 예전 책에도 들어가게) */
+  function freshSpk(book, saved) {
+    try {
+      var all = SL.story.compose(book);
+      if (all.length !== saved.length || all.some(function (p, k) { return p.t !== saved[k].t; })) return saved;
+      return saved.map(function (p, k) { return Object.assign({}, p, { spk: all[k].spk || p.spk }); });
+    } catch (e) { return saved; }
+  }
   function buildBook(book) {
-    var pages = decorate(book, Array.isArray(book.pages) && book.pages.length ? book.pages : SL.story.compose(book));
+    var pages = decorate(book, Array.isArray(book.pages) && book.pages.length ? freshSpk(book, book.pages) : SL.story.compose(book));
     var first = pages[0] && pages[0].sc ? pages[0].sc : { bg: 'meadow', cast: ['🙂'] };
     var coverBg = (pages[2] && pages[2].sc && pages[2].sc.bg) || first.bg;
     var lastSc = pages[pages.length - 1] ? pages[pages.length - 1].sc : first;

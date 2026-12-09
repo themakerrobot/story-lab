@@ -603,8 +603,15 @@
     });
     return d;
   }
+  /* who: narr · hero · f:친구 · v(말썽꾼) · all(모두 함께 → 주인공 목소리) · ev:이모지(사건 속 인물 → 말썽꾼 목소리, 없으면 따로 하나) */
   function voiceOf(book, who) {
     var def = defaultVoices(book), mine = book.voices || {};
+    if (who === 'all') who = 'hero';
+    if (/^ev:/.test(who)) {
+      var ve = mine.v || def.v, narr = (mine.narr || def.narr || {}).ai || data.style, hero = (mine.hero || def.hero || {}).ai;
+      var alt = ['M4', 'M2', 'F4'].filter(function (x) { return x !== narr && x !== hero; })[0];
+      return { rate: data.rate, style: ve ? ve.ai : alt };
+    }
     var v = mine[who] || def[who] || mine.narr || def.narr || { ai: data.style };
     return { rate: data.rate, style: v.ai || data.style };
   }
@@ -806,7 +813,12 @@
     }
     function speakerEl(who) {
       var sc = sceneEl(); if (!sc || who === 'narr') return null;
-      if (who === 'hero') return sc.querySelector('.ch[data-k="c0"], .ch.hero');
+      if (who === 'hero' || who === 'all') return sc.querySelector('.ch[data-k="c0"], .ch.hero');
+      if (/^ev:/.test(who)) {
+        var e = who.slice(3), els = sc.querySelectorAll('.ch, .ob');
+        for (var j = 0; j < els.length; j++) if (els[j].textContent === e) return els[j];
+        return null;
+      }
       var role = null; roles.forEach(function (r) { if (r.key === who) role = r; });
       if (!role) return null;
       var all = sc.querySelectorAll('.ch');
@@ -819,6 +831,7 @@
       if (part.who === 'narr') sc.classList.add('narrating');
       else {
         var el = speakerEl(part.who);
+        if (part.who === 'all') sc.querySelectorAll('.ch').forEach(function (x) { x.classList.add('talk'); });
         if (el) {
           el.classList.add('talk');
           var b = h('span', { class: 'bubble', text: Array.from(part.t).length > 34 ? Array.from(part.t).slice(0, 32).join('') + '…' : part.t, 'data-bubble': part.who });

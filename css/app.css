@@ -472,7 +472,7 @@ header.lab .hbtn.busy span { font-variant-numeric: tabular-nums; min-width: 3ch;
 .scene.live .ch, .scene.live .ob { pointer-events: auto; cursor: pointer; }
 .scene .bg { transition: transform 9s ease-out; transform-origin: 50% 60%; }
 .scene.narrating .bg { transform: scale(1.07); }
-.scene .ch.talk { animation: talk .42s ease-in-out infinite; z-index: 3; }
+.scene .ch.talk, .scene .ob.talk { animation: talk .42s ease-in-out infinite; z-index: 3; }
 .scene .wiggle { animation: wiggle .6s ease-in-out !important; }
 @keyframes talk { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-4cqh) scale(1.06); } }
 @keyframes wiggle { 0%, 100% { transform: rotate(0) scale(1); } 20% { transform: rotate(-12deg) scale(1.12); } 45% { transform: rotate(10deg) scale(1.12); } 70% { transform: rotate(-6deg) scale(1.05); } }
@@ -562,7 +562,7 @@ header.lab .hbtn[aria-pressed="true"] { border-color: var(--ink2); background: v
   .scr-read .choice .copt .ce { font-size: 34px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .scene .fx, .scene .ch.talk, .scr-read .pg.opening, .scr-read .stamp, .w-mime.pop { animation: none !important; }
+  .scene .fx, .scene .ch.talk, .scene .ob.talk, .scr-read .pg.opening, .scr-read .stamp, .w-mime.pop { animation: none !important; }
   .scene .fx { display: none; }
   .scene.narrating .bg { transform: none; }
 }

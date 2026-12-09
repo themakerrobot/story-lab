@@ -586,6 +586,32 @@ async function makeBook(page, { world = 'adv', preset = 'baby', name = '콩', au
     track(page); await ctx.close();
   });
 
+  await test('대사 주인: 따옴표 대사는 해설 목소리가 아니라 말하는 인물이 읽고, 흉내 내는 소리 말에는 효과음', async () => {
+    const { ctx, page } = await newPage();
+    await page.goto(BASE);
+    const r = await page.evaluate(() => {
+      const narr = {}, who = {}; let books = 0;
+      SL.data.WORLDS.forEach((w) => SL.data.PRESETS.forEach((pr) => { for (let s = 1; s <= 30; s++) {
+        const bk = SL.story.newBook(w.id, pr); SL.story.randomFill(bk, SL.rng(s)); bk.name = '콩이'; books++;
+        SL.story.compose(bk).forEach((pg) => (pg.t.match(/"[^"]*"/g) || []).forEach((q, i) => { const k = (pg.spk || [])[i] || 'narr'; who[q] = k; if (k === 'narr') narr[q] = 1; }));
+      } }));
+      /* 예전에 저장한 책(대사 주인이 해설로 저장됨)도 새 대사 주인으로 읽는다 */
+      const bk = SL.story.newBook('sea', SL.data.PRESETS[0]); let old = null;
+      for (let s = 1; s < 400 && !old; s++) { SL.story.randomFill(bk, SL.rng(s)); bk.name = '콩이'; const pg = SL.story.compose(bk); if (pg.some((p) => p.t.indexOf('"영차, 영차!"') >= 0)) old = pg; }
+      const saved = old.map((p) => Object.assign({}, p, { spk: (p.spk || []).map(() => 'narr') }));
+      const built = SL.buildBook(Object.assign({}, bk, { pages: saved })).filter((p) => p.t && p.t.indexOf('영차, 영차') >= 0)[0];
+      return { books, narr: Object.keys(narr), yeongcha: who['"영차, 영차!"'], kimchi: who['"김치!"'], shark: who['"사실 나는 외로웠어"'], oldSpk: built && built.spk,
+        kinds: ['버둥버둥', '영차', '영차영차', '헉헉', '멍멍', '개굴개굴'].map((w) => SL.sfx.kindOf(w)), quiet: ['알록달록', '방긋'].map((w) => SL.sfx.kindOf(w)) };
+    });
+    console.log(`    책 ${r.books}권 · 영차=${r.yeongcha} · 김치=${r.kimchi} · 상어=${r.shark} · 예전 책=${JSON.stringify(r.oldSpk)}`);
+    assert(r.narr.length === 0, '해설 목소리로 읽는 대사 ' + r.narr.join(', '));
+    assert(r.yeongcha === 'all' && r.kimchi === 'all' && r.shark === 'ev:🦈', '대사 주인이 다름');
+    assert(r.oldSpk && r.oldSpk.indexOf('all') >= 0, '예전 책에 새 대사 주인이 들어가지 않음');
+    assert(r.kinds.every(Boolean), '효과음 없는 흉내 말 ' + JSON.stringify(r.kinds));
+    assert(r.quiet.every((x) => !x), '모양 흉내 말에 효과음이 남');
+    track(page); await ctx.close();
+  });
+
   await test('영상(MP4): AI 목소리 준비 전에는 준비하라고 안내', async () => {
     const { ctx, page } = await newPage({ speech: 'none' });
     await page.goto(BASE);

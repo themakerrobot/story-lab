@@ -29,8 +29,30 @@
   put('buzz', '붕붕');
   put('chirp', '짹짹 삐약삐약');
   put('growl', '어흥 크앙');
+  put('heave', '영차 영차영차');
+  put('flail', '버둥버둥');
+  put('pant', '헉헉');
+  put('laugh', '까르르 깔깔 하하 호호 키득키득');
+  put('sob', '엉엉');
+  put('snore', '쿨쿨');
+  put('sniff', '킁킁');
+  put('munch', '냠냠');
+  put('slip', '미끌미끌');
+  put('freeze', '꽁꽁');
+  put('steam', '모락모락');
+  put('tune', '랄랄라');
+  put('pop', '쏙');
+  put('step', '꾸물꾸물');
+  put('bark', '멍멍');
+  put('meow', '야옹');
+  put('quack', '꽥꽥');
+  put('horn', '뿌우');
+  put('hoot', '부엉부엉');
+  put('croak', '개굴개굴');
+  put('monkey', '끼끼');
+  /* 모양·마음을 흉내 내는 말(알록달록, 옹기종기, 방긋, 글썽글썽 …)은 소리를 내지 않는다 */
   put('shiver', '덜덜 후들후들');
-  var SHAKE = { thud: [40], boom: [30, 30, 50], splash: [25], heart: [20, 80, 20] };
+  var SHAKE = { thud: [40], boom: [30, 30, 50], splash: [25], heart: [20, 80, 20], heave: [30, 250, 30], flail: [15, 40, 15, 40, 15] };
 
   function ctx() { return SL.audio ? SL.audio() : null; }
   function out() {
@@ -82,7 +104,26 @@
     chirp: function (a, d, t) { tone(a, d, t, 'sine', 2500, 4000, 0.07, 0.2); tone(a, d, t + 0.12, 'sine', 2600, 4200, 0.07, 0.18); },
     growl: function (a, d, t) { tone(a, d, t, 'sawtooth', 90, 70, 0.5, 0.2); hiss(a, d, t, 'lowpass', 300, 200, 2, 0.5, 0.3); },
     shiver: function (a, d, t) { for (var i = 0; i < 6; i++) tone(a, d, t + i * 0.05, 'triangle', 500, 520, 0.04, 0.15); },
-    pop: function (a, d, t) { tone(a, d, t, 'sine', 600, 1200, 0.09, 0.35); }
+    pop: function (a, d, t) { tone(a, d, t, 'sine', 600, 1200, 0.09, 0.35); },
+    heave: function (a, d, t) { for (var i = 0; i < 2; i++) { tone(a, d, t + i * 0.32, 'triangle', 200, 140, 0.16, 0.55); hiss(a, d, t + i * 0.32, 'lowpass', 400, 150, 1, 0.12, 0.3); } },
+    flail: function (a, d, t) { for (var i = 0; i < 5; i++) hiss(a, d, t + i * 0.08, 'bandpass', 1300 + (i % 2) * 500, 700, 1, 0.07, 0.4); },
+    pant: function (a, d, t) { for (var i = 0; i < 2; i++) hiss(a, d, t + i * 0.25, 'highpass', 1500, 1000, 0.7, 0.16, 0.3); },
+    laugh: function (a, d, t) { for (var i = 0; i < 4; i++) tone(a, d, t + i * 0.09, 'sine', 700 + (i % 2) * 150, 950 + (i % 2) * 150, 0.07, 0.22); },
+    sob: function (a, d, t) { tone(a, d, t, 'triangle', 520, 380, 0.35, 0.22); tone(a, d, t + 0.42, 'triangle', 500, 360, 0.4, 0.2); },
+    snore: function (a, d, t) { hiss(a, d, t, 'lowpass', 300, 180, 3, 0.6, 0.35); tone(a, d, t, 'sawtooth', 70, 60, 0.6, 0.06); },
+    sniff: function (a, d, t) { for (var i = 0; i < 2; i++) hiss(a, d, t + i * 0.15, 'highpass', 2500, 2000, 0.8, 0.08, 0.3); },
+    munch: function (a, d, t) { for (var i = 0; i < 2; i++) { tone(a, d, t + i * 0.2, 'triangle', 260, 200, 0.06, 0.35); hiss(a, d, t + i * 0.2, 'bandpass', 2000, 1500, 1, 0.05, 0.2); } },
+    slip: function (a, d, t) { tone(a, d, t, 'sine', 900, 220, 0.4, 0.3); },
+    freeze: function (a, d, t) { [2637, 3136, 3951].forEach(function (f, i) { tone(a, d, t + i * 0.05, 'triangle', f, f * 0.98, 0.25, 0.1); }); hiss(a, d, t, 'highpass', 5000, 6000, 0.7, 0.3, 0.12); },
+    steam: function (a, d, t) { hiss(a, d, t, 'bandpass', 1500, 2500, 0.8, 0.9, 0.15); },
+    tune: function (a, d, t) { [523, 659, 784].forEach(function (f, i) { tone(a, d, t + i * 0.16, 'sine', f, f, 0.15, 0.25); }); },
+    bark: function (a, d, t) { for (var i = 0; i < 2; i++) { tone(a, d, t + i * 0.22, 'square', 520, 300, 0.09, 0.12); hiss(a, d, t + i * 0.22, 'bandpass', 900, 600, 2, 0.08, 0.25); } },
+    meow: function (a, d, t) { tone(a, d, t, 'sine', 520, 820, 0.18, 0.25); tone(a, d, t + 0.18, 'sine', 820, 480, 0.25, 0.22); },
+    quack: function (a, d, t) { for (var i = 0; i < 2; i++) tone(a, d, t + i * 0.2, 'sawtooth', 640, 520, 0.11, 0.12); },
+    horn: function (a, d, t) { tone(a, d, t, 'sawtooth', 220, 225, 0.55, 0.12); tone(a, d, t, 'sine', 110, 112, 0.55, 0.2); },
+    hoot: function (a, d, t) { tone(a, d, t, 'sine', 420, 360, 0.25, 0.3); tone(a, d, t + 0.35, 'sine', 400, 340, 0.3, 0.28); },
+    croak: function (a, d, t) { for (var i = 0; i < 2; i++) for (var j = 0; j < 4; j++) tone(a, d, t + i * 0.3 + j * 0.03, 'square', 140, 120, 0.025, 0.12); },
+    monkey: function (a, d, t) { for (var i = 0; i < 2; i++) tone(a, d, t + i * 0.12, 'sine', 1500, 2300, 0.08, 0.22); }
   };
 
   function emit(kind, word) { try { window.dispatchEvent(new CustomEvent('sl-sfx', { detail: { kind: kind, word: word || '' } })); } catch (e) { } }

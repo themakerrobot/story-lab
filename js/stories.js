@@ -217,7 +217,7 @@
         { id: 'surprise', e: '🎉', n: '깜짝 파티', t: '{H:은/는} 친구 몰래 깜짝 파티를 준비하고 싶었어요.', done: '깜짝 파티로 친구를 깜짝 놀라게 했어요', miss: '깜짝 파티는 그만 들키고 말았어요.' },
         { id: 'bake', e: '🍪', n: '쿠키 굽기', t: '{H:은/는} 파티에 낼 맛있는 쿠키를 굽고 싶었어요.', done: '노릇노릇 맛있는 쿠키를 구웠어요', miss: '쿠키는 조금 타 버렸어요.' }
       ],
-      ends: [{ id: 'party-song', e: '🎶', n: '생일 축하 노래', t: '모두 함께 "생일 축하합니다" 노래를 불렀어요.', bg: 'party' }] },
+      ends: [{ id: 'party-song', e: '🎶', n: '생일 축하 노래', t: '모두 함께 "생일 축하합니다" 노래를 불렀어요.', bg: 'party', say: 'all' }] },
     { id: 'detective', ic: '🔍', t: '꼬마 탐정', d: '사라진 물건을 찾아요', bg: 'room',
       intro: '옛날 옛적, 돋보기를 늘 들고 다니는 꼬마 탐정 {HI} 살았어요.', title: '꼬마 탐정 {H}의 사건 수첩',
       places: ['home', 'bedunder', 'box', 'bath', 'meadow', 'treetop', 'kinder'],
@@ -310,11 +310,11 @@
     { id: 'trash', e: '🗑️', n: '쓰레기가 둥둥', pl: ['sea', 'water'], t: '바다에 쓰레기가 둥둥 떠다녀서 물고기들이 아파했어요.', need: ['clean', 'together', 'kind', 'magic', 'clever'], ok: '바다가 다시 맑고 깨끗해졌어요.' },
     { id: 'net', e: '🐟', n: '그물에 걸렸어요', pl: ['sea', 'water'], t: '작은 물고기가 그물에 걸려 버둥버둥했어요.', need: ['fix', 'kind', 'clever', 'together', 'strong', 'untie'], ok: '물고기가 그물에서 빠져나와 고맙다고 인사했어요.' },
     { id: 'shark', e: '🦈', n: '상어가 나타났어요', pl: ['sea'], t: '배고픈 상어가 슬금슬금 다가왔어요!', need: ['brave', 'kind', 'food', 'clever', 'calm'],
-      ok: { kind: '상어는 "사실 나는 외로웠어" 하며 꼬리를 흔들었어요.', food: '배가 부른 상어는 꼬리를 흔들며 고맙다고 했어요.', _: '상어는 슬그머니 멀리 헤엄쳐 갔어요.' } },
+      ok: { kind: '상어는 "사실 나는 외로웠어" 하며 꼬리를 흔들었어요.', food: '배가 부른 상어는 꼬리를 흔들며 고맙다고 했어요.', _: '상어는 슬그머니 멀리 헤엄쳐 갔어요.' }, say: 'ev' },
     /* 생일 파티 */
     { id: 'cake', e: '🎂', n: '케이크를 떨어뜨렸어요', w: ['party'], t: '앗! 케이크를 바닥에 철퍼덕 떨어뜨렸어요.', need: ['make', 'together', 'magic', 'clever', 'ask'], ok: '세상에 하나뿐인 멋진 케이크가 완성됐어요!' },
     { id: 'balloons', e: '🎈', n: '풍선이 날아갔어요', w: ['party', 'adv'], t: '풍선이 모두 둥둥 날아가 버렸어요.', need: ['fly', 'high', 'chase', 'together', 'make', 'clever'], ok: '다시 알록달록 풍선이 가득해졌어요.' },
-    { id: 'lightsout', e: '💡', n: '불이 꺼졌어요', pl: ['in', 'building'], t: '갑자기 불이 탁 꺼졌어요.', need: ['light', 'music', 'calm', 'brave', 'fix'], ok: '다시 환해지자 모두 "와!" 하고 웃었어요.' },
+    { id: 'lightsout', e: '💡', n: '불이 꺼졌어요', pl: ['in', 'building'], t: '갑자기 불이 탁 꺼졌어요.', need: ['light', 'music', 'calm', 'brave', 'fix'], ok: '다시 환해지자 모두 "와!" 하고 웃었어요.', say: 'all' },
     { id: 'gift', e: '🎁', n: '선물을 두고 왔어요', w: ['party'], t: '준비한 선물을 집에 두고 온 거예요!', need: ['make', 'chase', 'fly', 'clever'], ok: '친구가 선물을 받고 활짝 웃었어요.' },
     /* 꼬마 탐정: 단서를 막는 일 */
     { id: 'footprint', e: '👣', n: '발자국이 끊겼어요', w: ['detective'], t: '따라가던 작은 발자국이 갑자기 뚝 끊겨 있었어요.', need: ['find', 'clever', 'fly', 'high', 'light', 'ask'], ok: '발자국은 위쪽으로 이어져 있었어요. 단서를 하나 더 찾았어요!' },
@@ -324,11 +324,11 @@
     /* 마법 학교 */
     { id: 'bubbles', e: '🧼', n: '거품투성이', w: ['magic'], t: '주문을 거꾸로 외워서 {P:이/가} 온통 거품투성이가 되었어요!', need: ['clean', 'magic', 'clever', 'together'], ok: '뽀드득! {P:이/가} 다시 반짝반짝해졌어요.' },
     { id: 'broom', e: '🧹', n: '빗자루가 날아다녀요', w: ['magic'], t: '빗자루가 제멋대로 휙휙 날아다녔어요!', need: ['chase', 'rope', 'magic', 'together', 'calm', 'clever'], ok: '빗자루가 얌전히 제자리로 돌아왔어요.' },
-    { id: 'tfrog', e: '🐸', n: '선생님이 개구리로', w: ['magic'], t: '펑! 마법 선생님이 개구리로 변해 버렸어요!', need: ['magic', 'sorry', 'clever'], ok: '펑! 선생님이 다시 원래 모습으로 돌아와 "잘했구나!" 하고 웃었어요.' },
+    { id: 'tfrog', e: '🐸', n: '선생님이 개구리로', w: ['magic'], t: '펑! 마법 선생님이 개구리로 변해 버렸어요!', need: ['magic', 'sorry', 'clever'], ok: '펑! 선생님이 다시 원래 모습으로 돌아와 "잘했구나!" 하고 웃었어요.', say: 'ev' },
     /* 공룡 시대 */
     { id: 'eggroll', e: '🥚', n: '알이 굴러가요', w: ['dino'], t: '공룡 알이 데굴데굴 굴러가기 시작했어요!', need: ['chase', 'rope', 'together', 'strong', 'clever', 'ask'], ok: '알을 무사히 둥지에 돌려놓았어요.' },
     { id: 'lava', e: '🌋', n: '화산이 부글부글', w: ['dino'], t: '화산이 부글부글 끓어오르더니 쿠르릉 소리가 났어요!', need: ['chase', 'fly', 'together', 'brave', 'clever'], ok: '모두 높은 언덕 위로 무사히 피했어요.' },
-    { id: 'lostmom', e: '🦕', n: '엄마를 잃은 아기 공룡', w: ['dino'], t: '아기 공룡이 엄마를 잃어버려 엉엉 울고 있었어요.', need: ['find', 'kind', 'map', 'together', 'ask'], ok: '"엄마!" 아기 공룡이 엄마 품에 쏙 안겼어요.' },
+    { id: 'lostmom', e: '🦕', n: '엄마를 잃은 아기 공룡', w: ['dino'], t: '아기 공룡이 엄마를 잃어버려 엉엉 울고 있었어요.', need: ['find', 'kind', 'map', 'together', 'ask'], ok: '"엄마!" 아기 공룡이 엄마 품에 쏙 안겼어요.', say: 'ev' },
     /* 운동회 */
     { id: 'fall', e: '🤕', n: '넘어졌어요', w: ['sports'], t: '{H:은/는} 달리다가 그만 꽈당 넘어지고 말았어요.', need: ['brave', 'calm', 'together'], ok: '{H:은/는} 다시 일어나 끝까지 달렸어요!' },
     { id: 'shoe', e: '👟', n: '신발이 벗겨졌어요', w: ['sports'], t: '신발이 훌러덩 벗겨져서 저 멀리 날아갔어요.', need: ['chase', 'clever', 'together', 'fix', 'brave'], ok: '신발 끈을 꽉 묶고 다시 출발했어요!' },
@@ -398,7 +398,7 @@
     { id: 'promise', e: '👋', n: '다음 모험 약속', t: '{W:은/는} 다음 모험을 약속하며 손을 흔들었어요.', req: { f: 1 } },
     { id: 'dreamitem', e: '💭', n: '모두 꿈이었어요', t: '그런데 눈을 떠 보니… 모두 꿈이었어요! 하지만 {H}의 손에는 {I:이/가} 꼭 쥐어져 있었어요.', req: { item: 1 }, bg: 'room' },
     { id: 'dream', e: '💭', n: '모두 꿈이었어요', t: '그런데 눈을 떠 보니… 모두 꿈이었어요! 정말 신기한 꿈이었어요.', req: { noitem: 1 }, bg: 'room' },
-    { id: 'photo', e: '📸', n: '기념사진 찰칵', t: '모두 모여 "김치!" 하고 찰칵, 기념사진을 찍었어요.', req: { f: 1 } },
+    { id: 'photo', e: '📸', n: '기념사진 찰칵', t: '모두 모여 "김치!" 하고 찰칵, 기념사진을 찍었어요.', req: { f: 1 }, say: 'all' },
     { id: 'diary', e: '📒', n: '그림일기 쓰기', t: '{H:은/는} 그림일기에 오늘의 모험을 꼼꼼히 그렸어요.', bg: 'room' },
     { id: 'vdance', e: '🎊', n: '말썽꾼과 춤을', t: '말썽꾼이던 {V}도 함께 모두 신나게 춤을 추었어요.', req: { vfriend: 1 } }
   ];
@@ -682,7 +682,7 @@
             tag = inter(c.s.fix, st.ev.need); cat = c.s.cat;
             var X = c.s.id === 'ask' ? SL.pick(st.w.helpers, st.rnd) : null;
             if (X) guest = '🙋';
-            stxt = Q(c.s.id === 'together' ? 'narr' : 'hero', T(st, c.s.t, X ? { X: X } : null));
+            stxt = Q(c.s.id === 'together' ? 'all' : 'hero', T(st, c.s.t, X ? { X: X } : null));
           }
           st.cats[cat] = (st.cats[cat] || 0) + 1;
           var res, resWho = 'narr';
@@ -703,6 +703,9 @@
           } else {
             var ok = st.ev.ok;
             res = T(st, typeof ok === 'string' ? ok : (ok[tag] || ok._));
+            /* 대사를 하는 사람: 모두 함께('all') 또는 사건 속 인물('ev:이모지' — 장면에서 그 그림이 말한다) */
+            if (st.ev.say === 'all') resWho = 'all';
+            else if (st.ev.say === 'ev') resWho = 'ev:' + st.ev.e;
           }
           var callback = c.kind === 'item' ? ' ' + T(st, '처음에 챙긴 {I:이/가} 큰 도움이 되었어요!', { I: c.item.n }) : '';
           if (c.kind === 'item') st.toolUsed = true;
@@ -722,7 +725,7 @@
           if (!st.outcome) { st.outcome = OUTCOMES[0]; if (emit) endPage(); }
           st.ending = en;
           if (en.bg) st.bg = en.bg;
-          page(T(st, en.t), 'end', scene({ bg: en.bg || st.bg, tm: en.tm || (en.bg ? 'day' : st.tm), obj: [en.e], mood: 'happy', vil: null }));
+          page(Q(en.say || 'narr', T(st, en.t)), 'end', scene({ bg: en.bg || st.bg, tm: en.tm || (en.bg ? 'day' : st.tm), obj: [en.e], mood: 'happy', vil: null }));
           break;
         }
       }
