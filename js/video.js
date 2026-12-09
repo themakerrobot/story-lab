@@ -99,6 +99,7 @@
     if (rot) ctx.rotate(rot);
     if (s && s !== 1) ctx.scale(s, s);
     ctx.font = px + 'px ' + EMOJI;
+    ctx.fillStyle = '#000'; /* 색 그림 글자도 fillStyle 의 투명도를 따른다 → 앞에 칠한 반투명 색이 남지 않게 */
     ctx.textAlign = al === 'right' ? 'right' : 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(e, 0, -px * 0.1);
