@@ -8,6 +8,13 @@
   'use strict';
   var on = true;
   var master = null, amb = null;
+  /* 효과음 크기(배경음과 목소리는 그대로): 0.5 → 0.3 (약 -4.4dB) */
+  var FX_VOL = 0.6;
+  /* 효과음만 지나가는 소리 크기 마디 (소리 판마다 하나) */
+  function fxBus(a, dest) {
+    if (!a._slFx || a._slFxTo !== dest) { a._slFx = a.createGain(); a._slFx.gain.value = FX_VOL; a._slFx.connect(dest); a._slFxTo = dest; }
+    return a._slFx;
+  }
 
   /* 흉내 내는 말 → 소리 종류 */
   var KIND = {};
@@ -136,7 +143,7 @@
     var a = ctx(), d = out();
     if (!a || !d) return kind;
     if (a.state === 'suspended') { try { a.resume(); } catch (e) { } }
-    try { MAKE[kind](a, d, a.currentTime + 0.01); } catch (e) { }
+    try { MAKE[kind](a, fxBus(a, d), a.currentTime + 0.01); } catch (e) { }
     return kind;
   }
 
@@ -200,7 +207,7 @@
   function renderAt(a, dest, kindOrWord, t) {
     var kind = MAKE[kindOrWord] ? kindOrWord : KIND[kindOrWord];
     if (!kind) return null;
-    try { MAKE[kind](a, dest, t); } catch (e) { }
+    try { MAKE[kind](a, fxBus(a, dest), t); } catch (e) { }
     return kind;
   }
   function renderAmbient(a, dest, name, t0, t1) { if (name && t1 > t0) ambientGraph(a, dest, name, t0, t1); }
